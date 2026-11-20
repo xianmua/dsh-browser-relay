@@ -5,6 +5,7 @@
 
 import { DEFAULTS } from "./config.js";
 import { isExt, cfgOverrides, cfgSave, cfgClear } from "./env.js";
+import { parseWorkspaceMap, normalizeLoc, matchRoute } from "./wsroute.js"; // normalizeLoc/matchRoute 供 submit 接线用
 import "../../extension/vendor/highlight.min.js"; // UMD 副作用：挂 window.hljs（围栏代码语法着色）
 import "../../extension/vendor/marked.min.js"; // UMD 副作用：挂 window.marked（与扩展 manifest 预加载等价）
 import "../../extension/vendor/purify.min.js"; // UMD 副作用：挂 window.DOMPurify
@@ -431,6 +432,9 @@ export function mountPanel(init = {}) {
   });
   async function uploadFile(file, taskId) {
     const cfg = await readCfg();
+    // 多工作空间路由映射：新建任务（无 taskId）附件与 /task 同源，按当前路由命中目录；续聊以会话工作区为准不接管
+    if (!taskId && cfg.workspaceMap)
+      cfg.workspace = matchRoute(cfg.workspaceMap, normalizeLoc(location.pathname, location.hash)) ?? cfg.workspace;
     const q = new URLSearchParams({ filename: file.name || "" });
     if (taskId) q.set("taskId", String(taskId)); // 续聊：以会话工作区为准
     else q.set("workspace", cfg.workspace || "");
@@ -1017,6 +1021,12 @@ ${assetScripts}
     // 会话级显式设置优先；未设置（空）回落页面全局
     cfg.showFx = sessFx !== "" ? sessFx === "1" : o.showFx === true || cfg.showFx === true;
     cfg.workspace = o.workspace || cfg.workspace;
+    // data-workspace 传 JSON「路由→目录」映射时改挂 workspaceMap（多模块多工作空间）；解析失败 warn 后回退单路径
+    const wsParsed = parseWorkspaceMap(cfg.workspace);
+    if (wsParsed.map) {
+      cfg.workspaceMap = wsParsed.map;
+      cfg.workspace = ""; // JSON 串不是合法路径，不能当单路径回退值
+    } else if (wsParsed.invalid) console.warn("[dsh-assistant] data-workspace JSON 解析失败，按单路径处理");
     return cfg;
   }
   async function api(path, opts = {}) {
@@ -2061,7 +2071,12 @@ ${assetScripts}
     turnStartMs = Date.now(); // 新任务回合起点（操作条据此显示回合耗时）
     sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
     try {
-      const { customPrompt, aiLevel, workspace } = await readCfg();
+      const { customPrompt, aiLevel, workspace, workspaceMap } = await readCfg();
+      // 多工作空间路由映射：发起任务那一刻按当前路由命中目录；未命中保持原值
+      // （JSON 命中后 readCfg 已把 workspace 置空，未命中即空串回退，语义与无映射一致）
+      const ws = workspaceMap
+        ? (matchRoute(workspaceMap, normalizeLoc(location.pathname, location.hash)) ?? workspace)
+        : workspace;
       const att = await flushAttachments(null);
       if (att === null) return; // 附件上传失败：预览条保留，不提交
       const d = await api("/task", {
@@ -2073,7 +2088,7 @@ ${assetScripts}
           pageKey: pageKey(),
           customPrompt: [customPrompt, sessPrompt].filter(Boolean).join("\n"), // 页面全局 + 会话级 拼接下发
           aiLevel: aiLevel || "dsh",
-          workspace: workspace || "",
+          workspace: ws || "",
           tabKey,
         }),
       });

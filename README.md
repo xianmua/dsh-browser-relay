@@ -46,6 +46,21 @@ dsh web
 ```
 
 - 属性优先级：设置面板本机覆盖 > `data-*` 注入 > 默认值；`data-workspace` 可省（留空则会话不分组）；`data-ai-level` 可省（智能等级 L1-L5 或 none/page/site/dsh/all，默认 L4）
+- `data-workspace` 支持传 JSON「路由 → 工作空间」映射，业务系统多模块各挂各的工作空间（发起任务那一刻按当前路由命中，SPA 路由切换后下次发送自动取新路由）：
+
+```html
+<!-- 注意：JSON 里 Windows 路径必须用正斜杠或双反斜杠（单反斜杠是非法 JSON 转义）；
+     属性值建议用单引号包裹避免引号嵌套 -->
+<script src="/your-proxy/dsh-assistant.min.js" data-base-url="/your-proxy"
+        data-workspace='{
+          "/behavior/planLedger/report": "D:/试验报告/计划台账",
+          "/behavior/*": "D:/试验报告/行为模块",
+          "/quality/*": "D:/试验报告/质量模块"
+        }'></script>
+```
+
+  - 匹配规则：按「域名后第一个斜杠开始」的当前路由匹配（history 与 hash 路由模式写法完全一致，hash 自动剥 `#` 并截掉 query）；**精确匹配 > 最长 `/*` 前缀 > 回退**，不支持任意位置 `*`
+  - 回退与兼容：值不是 JSON（纯路径字符串）或 JSON 解析失败（console.warn 提示）时按原单路径处理，老接入零影响；扩展设置页「工作区」输入框同样可粘贴 JSON 字符串
 - `data-token` 也可完全省略（代理鉴权模式）：面板请求不带凭据，由后端代理在转发时统一注入 `Authorization: Bearer <口令>`（`/file` 图片路由一并注入或放行），口令不暴露给页面访客，适合多人使用的业务系统
 - 由 relay 托管面板脚本（IIFE 打包产物，仓库内 `panel/` 目录），连 `npm install` 都不用；relay 更新后刷新页面即拿到新版
 - 也可省略 `data-token`，由页面 JS 调 `DshAssistant.mountPanel({ baseURL, apiKey, workspace })` 手动挂载
