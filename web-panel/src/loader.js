@@ -1928,9 +1928,9 @@ ${assetScripts}
           continue;
         }
         if (d.approval) showApproval(d.approval);
-        else hideApproval();
+        else if (qboxEl.dataset.src !== "ask") hideApproval(); // 孤儿卡（/ask 轮询渲染）不归任务管：不误收
         if (d.question) showQuestion(d.question);
-        else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
+        else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1" && qboxEl.dataset.src !== "ask") hideQuestion();
         if (d.chat) {
           // 会话模式：常驻不终态；回合中禁输入显示停止，空闲恢复输入并放慢轮询（relay 对 chat 空闲立即返回）
           chatMode = true;
@@ -2108,17 +2108,21 @@ ${assetScripts}
   }
 
   // ---------- DSH 提问卡：ask_user_question 挂起时面板内直接作答（经 relay 走官方 answer 注入） ----------
+  // opts.answerUrl：孤儿卡（DSH 自发会话）回答端点，缺省走绑定任务端点；opts.source：孤儿来源 sessionId（加来源标注行）
   let qCallId = "";
   function hideQuestion() {
     qCallId = "";
     qboxEl.hidden = true;
     qboxEl.replaceChildren();
     delete qboxEl.dataset.ap; // 清审批标记，防后续 hideApproval 误伤提问卡
+    delete qboxEl.dataset.src; // 清孤儿来源标记
   }
-  function showQuestion(q) {
+  function showQuestion(q, opts = {}) {
     if (qCallId === q.callId) return; // 同一问题已渲染（poll 幂等）
     qCallId = q.callId;
     qboxEl.replaceChildren();
+    if (opts.source) qboxEl.dataset.src = "ask"; // 孤儿卡标记：任务 poll 不误收、askLoop 据此让路任务卡
+    else delete qboxEl.dataset.src; // 任务卡覆盖孤儿卡时清标记，hide 守卫按来源放行
     const picks = q.questions.map(() => new Set()); // 每问已选项
     const inputs = [];
     const el = (tag, cls, text) => {
@@ -2128,6 +2132,7 @@ ${assetScripts}
       qboxEl.append(n);
       return n;
     };
+    if (opts.source) el("div", "qh", `来自 DSH 会话 …${String(opts.source).slice(-6)}（非面板任务）`);
     q.questions.forEach((item, i) => {
       if (item.header) el("div", "qh", item.header);
       el("div", "qt", item.question);
@@ -2163,7 +2168,7 @@ ${assetScripts}
       }
       sub.disabled = true;
       try {
-        await api(`/task/${activeTaskId}/answer`, {
+        await api(opts.answerUrl || `/task/${activeTaskId}/answer`, {
           method: "POST",
           body: JSON.stringify({ callId: q.callId, answers }),
         });
@@ -2188,6 +2193,7 @@ ${assetScripts}
   }
 
   // ---------- DSH 权限审批卡：越权请求（如写工作区外文件）原本只在 DSH web UI 弹，这里面板内直接批 ----------
+  // opts.answerUrl/opts.source：孤儿卡（DSH 自发会话）审批端点与来源 sessionId，缺省保持绑定任务行为
   let approvalKey = "";
   function hideApproval() {
     approvalKey = "";
@@ -2195,15 +2201,18 @@ ${assetScripts}
       qboxEl.hidden = true;
       qboxEl.replaceChildren();
       delete qboxEl.dataset.ap;
+      delete qboxEl.dataset.src; // 清孤儿来源标记
     }
   }
-  function showApproval(a) {
-    const key = `${a.toolName}|${a.reason}`;
+  function showApproval(a, opts = {}) {
+    const key = `${a.toolName}|${a.reason}|${a.callId ?? ""}`; // 孤儿卡带 holdId：先后两张同工具同理由的审批不误判为已渲染
     if (approvalKey === key && qboxEl.dataset.ap === "1") return; // 同一审批已渲染（poll 幂等）
     approvalKey = key;
     hideQuestion(); // 审批与提问互斥（agent 阻塞在审批上不可能同时提问）
     qboxEl.dataset.ap = "1";
     qboxEl.replaceChildren();
+    if (opts.source) qboxEl.dataset.src = "ask"; // 孤儿卡标记（同 showQuestion）
+    else delete qboxEl.dataset.src;
     const el = (tag, cls, text) => {
       const n = document.createElement(tag);
       n.className = cls;
@@ -2211,6 +2220,7 @@ ${assetScripts}
       qboxEl.append(n);
       return n;
     };
+    if (opts.source) el("div", "qh", `来自 DSH 会话 …${String(opts.source).slice(-6)}（非面板任务）`);
     el("div", "qh", "等待审批（可能越权，请确认）");
     el("div", "qt", a.reason || `工具 ${a.toolName} 请求越权执行`);
     const row = el("div", "");
@@ -2226,9 +2236,10 @@ ${assetScripts}
     const answer = async (outcome) => {
       reject.disabled = allow.disabled = true;
       try {
-        await api(`/task/${activeTaskId}/approval`, {
+        await api(opts.answerUrl || `/task/${activeTaskId}/approval`, {
           method: "POST",
-          body: JSON.stringify({ outcome }),
+          // 绑定任务无 callId（序列化时省略，body 与原形状等价）；孤儿卡 callId = holdId 供 relay 定位托管条目
+          body: JSON.stringify({ callId: a.callId, outcome }),
         });
         // 决定气泡由 relay approvalRoute 以 user 事件下发，本地不重复画
         hideApproval();
@@ -2240,6 +2251,38 @@ ${assetScripts}
     reject.addEventListener("click", () => answer("rejected"));
     allow.addEventListener("click", () => answer("allowed-once"));
     qboxEl.hidden = false;
+  }
+
+  // ---------- 孤儿卡轮询：DSH 自发会话（未绑定面板任务）的提问/审批，面板在线时托管作答 ----------
+  // 常驻长轮询 /ask/poll：sq/sa 向 relay 认领当前卡（快照无变化则挂起 ≤25s，有变化立即返回），失败静默退避重试
+  async function askLoop() {
+    let sq = ""; // 已认领的孤儿提问卡 callId
+    let sa = ""; // 已认领的孤儿审批卡 callId
+    while (true) {
+      let d;
+      try {
+        d = await api(`/ask/poll?sq=${encodeURIComponent(sq)}&sa=${encodeURIComponent(sa)}`);
+      } catch {
+        await new Promise((r) => setTimeout(r, 2000)); // relay 未启动/网络抖动：静默退避重试，不打扰页面
+        continue;
+      }
+      // 任务绑定卡显示中：本轮让路不渲染不收卡（孤儿条目留在 relay 池里，下轮再取，不丢失）；
+      // 撤认领会让 poll 立即返回，须节流防热循环
+      if (!qboxEl.hidden && qboxEl.dataset.src !== "ask") {
+        sq = sa = "";
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      if (d.approval)
+        showApproval(d.approval, { answerUrl: "/ask/approval", source: d.approval.sessionId });
+      else hideApproval();
+      // 审批优先于提问：同拍都有时只渲染审批卡，提问留池下轮再取
+      if (d.question && !d.approval)
+        showQuestion(d.question, { answerUrl: "/ask/answer", source: d.question.sessionId });
+      else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
+      sq = d.question?.callId ?? ""; // 认领快照：无论本轮是否渲染都声明已见过，挂起到下次变化
+      sa = d.approval?.callId ?? "";
+    }
   }
 
   async function stop() {
@@ -2465,4 +2508,5 @@ ${assetScripts}
   } else {
     setStatus("空闲");
   }
+  askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
 } // mountPanel
