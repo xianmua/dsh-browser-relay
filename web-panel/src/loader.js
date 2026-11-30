@@ -481,7 +481,6 @@ export function mountPanel(init = {}) {
     inputEl.disabled = running;
   }
   let curThink = null; // 连续思考行的折叠组（DSH 风格：收起一行摘要，点开看片段）
-  let replayCollapsed = false; // 会话回放加载后：新回合的过程行直接收进「执行过程」折叠条（对齐 DSH web UI 观感）
   // markdown 渲染：marked + DOMPurify（README 级：表格/嵌套列表/引用块等）；链接强制新标签打开
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") {
@@ -635,7 +634,7 @@ ${assetScripts}
         const body = document.createElement("div");
         body.className = "think-body";
         det.append(sum, body);
-        replayCollapsed ? appendProcessRow(det) : stepsEl.appendChild(det);
+        appendProcessRow(det); // 思考块实时收进「执行过程」折叠条，仅最终答案保持展开
         curThink = det;
       }
       const line = document.createElement("div");
@@ -651,7 +650,8 @@ ${assetScripts}
     div.className = isError === "warn" ? "step warn" : isError ? "step err" : md ? "step md" : "step";
     // 先入列再渲染：async 函数首个 await 前同步执行，若先调 renderMdCore，
     // core 已预加载时会同步跑完 isConnected 检查（此时 div 还没挂进文档，恒为离场）直接跳过渲染
-    replayCollapsed && !isError && !md ? appendProcessRow(div) : stepsEl.appendChild(div);
+    // 过程行（执行/等待）实时收进「执行过程」折叠条；错误、warn 与 md 最终回复保持平铺可见
+    !isError && !md ? appendProcessRow(div) : stepsEl.appendChild(div);
     if (md) {
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
@@ -1528,7 +1528,6 @@ ${assetScripts}
     activeTaskId = 0;
     cancelRequested = false;
     chatMode = false;
-    replayCollapsed = false; // 新任务恢复正常流动视图（首回合过程行平铺可见）
     sessionStorage.removeItem("dshAiTask");
     setRunning(false);
     setDialogHook("off");
@@ -1591,7 +1590,6 @@ ${assetScripts}
           else addStep(ev.text, false, ev.md);
         }
         collapseProcess(); // 历史回放的执行过程折叠（与切换会话回放口径一致）
-        replayCollapsed = true;
         addStep(`检测到 relay 重启，已自动重挂会话（新任务 ${d.taskId}，历史 ${d.events?.length ?? 0} 条已恢复）`, "warn");
         setStatus(d.statusText || "对话中（可继续输入）");
         setRunning(false);
@@ -1802,7 +1800,6 @@ ${assetScripts}
         else addStep(ev.text, false, ev.md);
       }
       collapseProcess(); // 历史回放的执行过程折叠（与 live 终态折叠口径一致），突出最终回复
-      replayCollapsed = true; // 此后新回合的过程行直接收进折叠条（对齐 DSH web UI 观感），直到开新会话
       addStep(`已切换到会话 ${d.taskId}（共 ${d.events?.length ?? 0} 条记录），可直接继续输入`);
       setStatus(d.statusText || "对话中（可继续输入）");
       setRunning(false);
