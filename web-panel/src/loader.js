@@ -11,6 +11,7 @@ import "../../extension/vendor/marked.min.js"; // UMD 副作用：挂 window.mar
 import "../../extension/vendor/purify.min.js"; // UMD 副作用：挂 window.DOMPurify
 
 const INIT = {}; // mountPanel(init) 每次调用合并进此对象（token/baseURL 等挂载配置），readCfg 时优先于 DEFAULTS
+let relayBase = ""; // api() 每次刷新；页面版渲染核心加载 URL 与 GenUI iframe runtime 地址引用（loadCore 是模块顶层函数，声明必须同层，函数内声明会 ReferenceError 导致核心永远降级 marked）
 
 // ---------- DSH 渲染核心（core/dsh-md-core.js）按需加载 ----------
 // 构建期注入包版本（build.mjs define），设置面板展示用；源码直跑时回落 dev
@@ -617,7 +618,6 @@ export function mountPanel(init = {}) {
   // runtime 与预装资产由 relay 的 /plugins/@changfenhuang/dsh-genui/assets/ 提供（vendor 自 npm 0.15.0），
   // 面板 sandbox iframe 内渲染；echarts 图表/声明式组件（布局/展示/chart/本地交互）全保真，
   // mermaid/scene3d/map 按 spec 关键词懒加载对应资产，缺失时 runtime 自行降级提示
-  let relayBase = ""; // api() 每次刷新，addStep 渲染 GenUI iframe 时引用
   function buildGenuiFrame(specText) {
     let spec;
     try {
@@ -676,11 +676,7 @@ ${assetScripts}
   }
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
-    collapseProcess(); // 上一回合残局先收场：动态行移除、归档过程折进折叠条（覆盖无 md 结尾的中断回合）
     curThink = null;
-    liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
-    procArchive = null;
-    turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
     const el = document.createElement("div");
     el.className = "step me";
     const attBlock = text.match(/\n?\[附件已保存[^\]]*\]\n((?:- .+(?:\n|$))+)/);
@@ -715,6 +711,13 @@ ${assetScripts}
     }
     stepsEl.appendChild(el);
     stepsEl.scrollTop = stepsEl.scrollHeight;
+    // 上一回合残局收场（动态行移除、归档过程折进折叠条、平铺 md 追踪重置）：
+    // 必须在本回合气泡入列之后执行——折叠条按 0.7.59 约定紧跟当前气泡落位；
+    // 先收场会把「已创建会话」等气泡前步骤折成游离折叠条插到气泡上方（时序颠倒）
+    collapseProcess();
+    liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
+    procArchive = null;
+    turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
   }
   function addStep(text, isError = false, md = false) {
     if (!isError && /^(思考：|模型推理中…)/.test(text)) {
