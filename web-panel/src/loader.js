@@ -1851,9 +1851,8 @@ ${assetScripts}
   function hideSessions() {
     sessboxEl.classList.remove("show");
   }
-  function toggleSessions() {
-    if (sessboxEl.classList.contains("show")) return hideSessions();
-    setboxEl.classList.remove("show"); // 与设置抽屉互斥（同一停靠位）
+  function renderSessions() {
+    // 仅重绘列表（抽屉保持打开）；开合由 toggleSessions 负责——删除后调它会因「已打开」而误收抽屉
     sessListEl.replaceChildren();
     const list = loadSessionList();
     if (!list.length) {
@@ -1884,12 +1883,17 @@ ${assetScripts}
         e.stopPropagation(); // 不触发行的切换/回放
         const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
         localStorage.setItem(SESS_KEY, JSON.stringify(list));
-        toggleSessions(); // 重渲染列表（含空态提示）
+        renderSessions(); // 重渲染列表（抽屉保持打开，含空态提示）
       });
       row.append(title, id, time, del);
       row.addEventListener("click", () => loadSession(entry));
       sessListEl.appendChild(row);
     }
+    }
+  function toggleSessions() {
+    if (sessboxEl.classList.contains("show")) return hideSessions();
+    setboxEl.classList.remove("show"); // 与设置抽屉互斥（同一停靠位）
+    renderSessions();
     sessboxEl.style.width = panel.getBoundingClientRect().width + "px"; // 宽度对齐面板（面板可拖宽）
     sessboxEl.classList.add("show"); // 右侧抽屉：从右滑入盖住面板（收回向右）
   }
