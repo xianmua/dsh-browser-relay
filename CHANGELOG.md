@@ -2,6 +2,10 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.7.72 变更摘要
+
+- 彻底修复 `Cannot read properties of null (reading 'appendChild')`：0.7.69 只修了「回合首行是思考行」一条路径，回合首行是普通过程进度行时同样在归档容器创建前使用它（扩展版堆栈定位）；现在过程行挂载统一先 `ensureLiveProc()`，`procArchive` 全部引用点已核对无漏网
+
 ## 版本 0.7.71 变更摘要
 
 - 会话列表删除后抽屉保持打开：删除按钮原先调 toggleSessions 重绘，被「已打开即收起」的开合逻辑误关；拆出 renderSessions 仅重绘列表，删除后留在会话列表页

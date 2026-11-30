@@ -741,6 +741,7 @@ ${assetScripts}
     // 过程行离线归档 + 单行动态刷新；错误、warn 与 md 最终回复保持平铺可见
     const live = !isError && !md;
     if (live) {
+      ensureLiveProc(); // 归档容器随动态行创建；回合首行即过程行时尚未建（0.7.69 只修了思考分支，此处同病）
       procArchive.appendChild(div);
       ensureLiveProc().textContent = text;
     } else {
