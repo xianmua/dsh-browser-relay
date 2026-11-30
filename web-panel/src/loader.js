@@ -575,6 +575,7 @@ export function mountPanel(init = {}) {
   // 完整过程行离线归档在 procArchive，终态由 collapseProcess 灌进「执行过程」折叠条
   let liveProcRow = null;
   let procArchive = null;
+  let turnMdEl = null; // 本回合最近的平铺 md；新 md 到达时把它折进过程折叠条（对齐 DSH web：一回合只留最后结果平铺）
   function ensureLiveProc() {
     if (!liveProcRow?.isConnected) {
       liveProcRow = document.createElement("div");
@@ -679,6 +680,7 @@ ${assetScripts}
     curThink = null;
     liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
     procArchive = null;
+    turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
     const el = document.createElement("div");
     el.className = "step me";
     const attBlock = text.match(/\n?\[附件已保存[^\]]*\]\n((?:- .+(?:\n|$))+)/);
@@ -748,6 +750,12 @@ ${assetScripts}
       stepsEl.appendChild(div);
     }
     if (md) {
+      // 回合内上一个平铺 md 挪进归档：新结果一到，旧结果归入过程折叠条，一回合只留最后结果平铺（对齐 DSH web）
+      if (turnMdEl?.isConnected) {
+        ensureLiveProc();
+        procArchive.appendChild(turnMdEl);
+      }
+      turnMdEl = div;
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
         .catch(() => text)
