@@ -243,16 +243,32 @@ export function mountPanel(init = {}) {
       details.proc-box[open] summary::before { content: "▾ "; color: #bbb; }
       details.proc-box .proc-body { padding: 0 0 4px 8px; }
       .divider { text-align: center; color: #bbb; font-size: 12px; padding: 6px 0 2px; }
-      .input-row { display: flex; gap: 8px; padding: 12px 14px 14px; background: #fafafa; border-top: 1px solid #f0f0f0; }
-      .input-row textarea {
-        flex: 1; border: 1px solid #e0e0e0; border-radius: 10px; padding: 9px 12px;
-        font-size: 14px; outline: none; background: #fff; color: #1a1a1a; transition: border-color .15s;
-        resize: none; font-family: inherit; line-height: 1.5; min-height: 40px; max-height: 120px; overflow-y: auto;
+      .input-row { padding: 12px 14px 14px; background: #fafafa; border-top: 1px solid #f0f0f0; }
+      /* 输入壳：一圈边框包住多行文本 + 底部操作行（对齐 Trae/DSH 输入样式） */
+      .input-shell { border: 1px solid #ececec; border-radius: 8px; background: #fff; padding: 4px 10px 8px; transition: border-color .15s; }
+      .input-shell:focus-within { border-color: #5b8cff; }
+      .input-shell textarea {
+        display: block; width: 100%; box-sizing: border-box; border: none; outline: none;
+        padding: 8px 2px 2px; font-size: 14px; background: transparent; color: #1a1a1a;
+        resize: none; font-family: inherit; line-height: 1.5; min-height: 36px; max-height: 120px; overflow-y: auto;
         scrollbar-width: none;
       }
-      .input-row textarea::placeholder { color: #999; }
-      .input-row textarea::-webkit-scrollbar { display: none; }
-      .input-row textarea:focus { border-color: #1a1a1a; }
+      .input-shell textarea::placeholder { color: #999; }
+      .input-shell textarea::-webkit-scrollbar { display: none; }
+      .input-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+      .attach-btn {
+        display: inline-flex; align-items: center; gap: 5px; border: 1px solid #e5e5e5; background: #fff;
+        border-radius: 14px; padding: 4px 11px; font-size: 12px; color: #555; cursor: pointer; transition: background .15s, border-color .15s;
+      }
+      .attach-btn:hover { background: #f5f5f5; border-color: #d5d5d5; }
+      .attach-btn svg { width: 12px; height: 12px; }
+      .input-actions .spacer { flex: 1; }
+      .input-row .btn.run, .input-row .btn.stop {
+        width: 32px; height: 32px; min-width: 32px; padding: 0; border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1;
+      }
+      .input-row .btn.stop { background: #c5221f; }
+      .input-row .btn.stop:hover { background: #a91d1a; }
       /* 附件预览条：粘贴的图片缩略图/文件名 chip，发送前可单个移除 */
       .attach-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fafafa; }
       .att {
@@ -349,9 +365,19 @@ export function mountPanel(init = {}) {
       </div>
       <div class="attach-bar" hidden></div>
       <div class="input-row">
-        <textarea rows="1" placeholder="输入任务（「记住：xxx」沉淀经验）"></textarea>
-        <button class="btn run">执行</button>
-        <button class="btn secondary stop" hidden>停止</button>
+        <div class="input-shell">
+          <textarea rows="1" placeholder="发送消息，可通过 shift + enter 换行，输入 / 唤起命令（「记住：xxx」沉淀经验）"></textarea>
+          <div class="input-actions">
+            <button class="attach-btn" type="button" title="上传附件">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              上传文件
+            </button>
+            <input type="file" class="file-pick" multiple hidden>
+            <span class="spacer"></span>
+            <button class="btn run" title="发送（Enter）">↑</button>
+            <button class="btn stop" hidden title="停止">■</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -409,13 +435,8 @@ export function mountPanel(init = {}) {
     attach = [];
     renderAttach();
   }
-  inputEl.addEventListener("paste", (e) => {
-    const files = [...(e.clipboardData?.items ?? [])]
-      .filter((it) => it.kind === "file")
-      .map((it) => it.getAsFile())
-      .filter(Boolean);
-    if (!files.length) return;
-    e.preventDefault(); // 附件走预览条，文本内容不拦（无文件时保持系统粘贴行为）
+  // 附件入列共享：粘贴与「上传文件」按钮同走此路（超限提示、图片本地预览）
+  function addAttachFiles(files) {
     for (const f of files) {
       if (attach.length >= ATTACH_MAX) {
         setStatus(`一次最多 ${ATTACH_MAX} 个附件`);
@@ -429,6 +450,20 @@ export function mountPanel(init = {}) {
       });
     }
     renderAttach();
+  }
+  inputEl.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.items ?? [])]
+      .filter((it) => it.kind === "file")
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault(); // 附件走预览条，文本内容不拦（无文件时保持系统粘贴行为）
+    addAttachFiles(files);
+  });
+  $(".attach-btn").addEventListener("click", () => $(".file-pick").click());
+  $(".file-pick").addEventListener("change", (e) => {
+    addAttachFiles([...e.target.files]);
+    e.target.value = ""; // 允许再次选择同一文件
   });
   async function uploadFile(file, taskId) {
     const cfg = await readCfg();
@@ -572,6 +607,7 @@ ${assetScripts}
   }
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
+    curProcBox = null; // 新回合开始：此后的过程行开新折叠条，落位在本气泡之后
     const el = document.createElement("div");
     el.className = "step me";
     const attBlock = text.match(/\n?\[附件已保存[^\]]*\]\n((?:- .+(?:\n|$))+)/);
@@ -607,9 +643,10 @@ ${assetScripts}
     stepsEl.appendChild(el);
     stepsEl.scrollTop = stepsEl.scrollHeight;
   }
-  // 过程行收进最后一个「执行过程」折叠条（无则新建）；回放后新回合的过程行走这里，面板保持聚焦最终回复
+  // 过程行收进当前回合的「执行过程」折叠条（无则新建）；折叠条按回合落位：紧跟发起该回合的用户气泡之后，保持时序
+  let curProcBox = null; // 当前回合折叠条；新用户气泡到达即重置，下一回合的步骤开新条
   function appendProcessRow(el) {
-    let det = [...stepsEl.querySelectorAll(".proc-box")].pop();
+    let det = curProcBox?.isConnected ? curProcBox : [...stepsEl.querySelectorAll(".proc-box")].pop();
     if (!det) {
       det = document.createElement("details");
       det.className = "proc-box";
@@ -618,7 +655,9 @@ ${assetScripts}
       const body = document.createElement("div");
       body.className = "proc-body";
       det.append(sum, body);
-      stepsEl.insertBefore(det, stepsEl.firstChild);
+      const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
+      lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
+      curProcBox = det;
     }
     const body = det.querySelector(".proc-body");
     body.appendChild(el);
