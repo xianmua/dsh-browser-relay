@@ -15,6 +15,7 @@ const INIT = {}; // mountPanel(init) 每次调用合并进此对象（token/base
 // ---------- DSH 渲染核心（core/dsh-md-core.js）按需加载 ----------
 // 构建期注入包版本（build.mjs define），设置面板展示用；源码直跑时回落 dev
 const PANEL_VERSION = typeof __PANEL_VERSION__ === "string" ? __PANEL_VERSION__ : "dev";
+console.info(`[dsh-assistant] 面板版本 v${PANEL_VERSION}`); // 启动即报版本，F12 可核对是否加载到新产物
 // react+shiki+katex+ui-primitives 独立成 core 产物，loader 保持轻量；加载失败降级 marked 轻量管线
 let coreApi = null; // 已加载的 core 模块
 let corePromise = null;
@@ -1663,7 +1664,13 @@ ${assetScripts}
   }
   function halt(e) {
     resetTask();
-    addStep(`出错：${e.message}`, true);
+    // 附错误堆栈首帧（bundle 内列号可直接定位出错调用点）；面板加载即打印版本号，排查「改动没生效」
+    const frame = String(e.stack ?? "")
+      .split("\n")
+      .filter((l) => /\bat /.test(l))[0]
+      ?.trim()
+      .slice(0, 200);
+    addStep(`出错：${e.message}${frame ? `\n↳ ${frame}` : ""}`, true);
     setStatus(
       `出错：${e.message}${/fetch|network|Failed/i.test(e.message) ? "（请确认本地 DSH 已启动，127.0.0.1:9916）" : ""}`,
     );
