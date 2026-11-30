@@ -607,7 +607,6 @@ ${assetScripts}
   }
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
-    curProcBox = null; // 新回合开始：此后的过程行开新折叠条，落位在本气泡之后
     const el = document.createElement("div");
     el.className = "step me";
     const attBlock = text.match(/\n?\[附件已保存[^\]]*\]\n((?:- .+(?:\n|$))+)/);
@@ -643,37 +642,18 @@ ${assetScripts}
     stepsEl.appendChild(el);
     stepsEl.scrollTop = stepsEl.scrollHeight;
   }
-  // 过程行收进当前回合的「执行过程」折叠条（无则新建）；折叠条按回合落位：紧跟发起该回合的用户气泡之后，保持时序
-  let curProcBox = null; // 当前回合折叠条；新用户气泡到达即重置，下一回合的步骤开新条
-  function appendProcessRow(el) {
-    let det = curProcBox?.isConnected ? curProcBox : [...stepsEl.querySelectorAll(".proc-box")].pop();
-    if (!det) {
-      det = document.createElement("details");
-      det.className = "proc-box";
-      const sum = document.createElement("summary");
-      sum.textContent = "执行过程";
-      const body = document.createElement("div");
-      body.className = "proc-body";
-      det.append(sum, body);
-      const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
-      lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
-      curProcBox = det;
-    }
-    const body = det.querySelector(".proc-body");
-    body.appendChild(el);
-    det.querySelector("summary").textContent = `执行过程（${body.children.length} 步）`;
-  }
   function addStep(text, isError = false, md = false) {
     if (!isError && /^(思考：|模型推理中…)/.test(text)) {
       if (!curThink || !curThink.isConnected) {
         const det = document.createElement("details");
         det.className = "think";
+        det.open = true; // 执行中思考块展开：单句实时可见，用户能看到进展；终态折叠时统一收拢
         const sum = document.createElement("summary");
         sum.textContent = "思考";
         const body = document.createElement("div");
         body.className = "think-body";
         det.append(sum, body);
-        appendProcessRow(det); // 思考块实时收进「执行过程」折叠条，仅最终答案保持展开
+        stepsEl.appendChild(det); // 执行中平铺可见，回合终态由 collapseProcess 统一收进折叠条
         curThink = det;
       }
       const line = document.createElement("div");
@@ -689,8 +669,9 @@ ${assetScripts}
     div.className = isError === "warn" ? "step warn" : isError ? "step err" : md ? "step md" : "step";
     // 先入列再渲染：async 函数首个 await 前同步执行，若先调 renderMdCore，
     // core 已预加载时会同步跑完 isConnected 检查（此时 div 还没挂进文档，恒为离场）直接跳过渲染
-    // 过程行（执行/等待）实时收进「执行过程」折叠条；错误、warn 与 md 最终回复保持平铺可见
-    !isError && !md ? appendProcessRow(div) : stepsEl.appendChild(div);
+    // 过程行（执行/等待/思考）执行中全部平铺单句可见，用户实时看到进展；
+    // 回合终态/结果落地时由 collapseProcess 统一收进「执行过程」折叠条，突出最终回复
+    stepsEl.appendChild(div);
     if (md) {
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
@@ -905,7 +886,10 @@ ${assetScripts}
       // 已有折叠条（结果落地时建过）：归并后到的收尾行，计数同步刷新
       if (!items.length) return;
       const body = det.querySelector(".proc-body");
-      for (const el of items) body.appendChild(el);
+      for (const el of items) {
+        if (el.classList.contains("think")) el.open = false; // 执行中展开的思考块，收拢时统一关闭
+        body.appendChild(el);
+      }
       det.querySelector("summary").textContent = `执行过程（${body.children.length} 步）`;
       return;
     }
@@ -918,7 +902,10 @@ ${assetScripts}
     body.className = "proc-body";
     det.append(sum, body);
     stepsEl.insertBefore(det, items[0]);
-    for (const el of items) body.appendChild(el);
+    for (const el of items) {
+      if (el.classList.contains("think")) el.open = false; // 执行中展开的思考块，收拢时统一关闭
+      body.appendChild(el);
+    }
   }
 
   // 降级统计埋点：legacy 备胎触发次数 + 最近原因（localStorage 持久，诊断面板展示）。
@@ -2546,3 +2533,4 @@ ${assetScripts}
   }
   askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
 } // mountPanel
+xiamian
