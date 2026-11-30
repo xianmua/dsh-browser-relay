@@ -277,6 +277,16 @@ export function mountPanel(init = {}) {
       .input-row .btn.stop:hover { background: #a91d1a; }
       /* 附件预览条：粘贴的图片缩略图/文件名 chip，发送前可单个移除 */
       .attach-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fafafa; }
+      /* 待发送队列：执行中排队的消息 chip，可单条撤回，回合结束自动补发 */
+      .pending-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 0; }
+      .pending-chip {
+        display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+        font-size: 12px; color: #555; background: #f5f6f8;
+        border: 1px solid #e5e7eb; border-radius: 14px; padding: 3px 10px;
+      }
+      .pending-chip .txt { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pending-chip button { border: none; background: none; cursor: pointer; color: #999; font-size: 13px; padding: 0; line-height: 1; }
+      .pending-chip button:hover { color: #c5221f; }
       .att {
         position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
         background: #fff; border: 1px solid #e2e2e2; border-radius: 8px; font-size: 12px; color: #555;
@@ -369,6 +379,7 @@ export function mountPanel(init = {}) {
         <div class="shead"><button class="sback" title="返回">‹</button><span>历史会话</span></div>
         <div class="slist"></div>
       </div>
+      <div class="pending-bar" hidden></div>
       <div class="attach-bar" hidden></div>
       <div class="input-row">
         <div class="input-shell">
@@ -401,6 +412,7 @@ export function mountPanel(init = {}) {
   const runBtn = $(".btn.run");
   const stopBtn = $(".btn.stop");
   const attachBar = $(".attach-bar");
+  const pendingBar = $(".pending-bar");
 
   // ---------- 附件：粘贴图片/文件 → 预览条 → 发送时上传落盘工作区，路径引用拼进任务文本 ----------
   let attach = []; // { file, name, img(blob 预览 URL，非图片为 null) }
@@ -512,6 +524,38 @@ export function mountPanel(init = {}) {
     return `\n\n[附件已保存，请用文件读取工具按以下路径逐个查看后结合内容处理任务]\n${lines.join("\n")}`;
   }
 
+  // ---------- 待发送：任务执行中输入的消息排队暂存（可单条撤回），回合结束自动补发 ----------
+  const pendingQueue = [];
+  let autoFlush = false; // 自动补发进行中：绕过「执行中排队」判断（终态瞬间 stopBtn 可能尚未复位）
+  function renderPending() {
+    pendingBar.replaceChildren();
+    pendingBar.hidden = !pendingQueue.length;
+    pendingQueue.forEach((t, i) => {
+      const chip = document.createElement("span");
+      chip.className = "pending-chip";
+      const txt = document.createElement("span");
+      txt.className = "txt";
+      txt.textContent = t;
+      txt.title = t;
+      const del = document.createElement("button");
+      del.textContent = "✕";
+      del.title = "撤回这条待发送";
+      del.addEventListener("click", () => {
+        pendingQueue.splice(i, 1);
+        renderPending();
+      });
+      chip.append(txt, del);
+      pendingBar.appendChild(chip);
+    });
+  }
+  function flushNextPending() {
+    if (!pendingQueue.length || inputEl.value.trim()) return; // 输入框被占用则不自动补发
+    inputEl.value = pendingQueue.shift();
+    renderPending();
+    autoFlush = true;
+    setTimeout(() => run().catch(() => {}).finally(() => { autoFlush = false; }), 400); // 等终态 UI 收敛后再补发，避免与前一轮收尾渲染抢帧
+  }
+
   function setStatus(text) {
     statusEl.textContent =
       text.length > 160 ? `${text.slice(0, 160)}…（完整内容见步骤列表）` : text;
@@ -519,7 +563,7 @@ export function mountPanel(init = {}) {
   function setRunning(running) {
     runBtn.hidden = running;
     stopBtn.hidden = !running;
-    inputEl.disabled = running;
+    // 输入框执行中保持可用：输入后 Enter 进入待发送队列，回合结束自动补发
   }
   let curThink = null; // 连续思考行的折叠组（DSH 风格：收起一行摘要，点开看片段）
   // 执行中单行动态展示：过程只保留一条灰色行原地刷新（用户只要一句动态进展，不要刷屏）；
@@ -626,6 +670,7 @@ ${assetScripts}
   }
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
+    collapseProcess(); // 上一回合残局先收场：动态行移除、归档过程折进折叠条（覆盖无 md 结尾的中断回合）
     curThink = null;
     liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
     procArchive = null;
@@ -911,7 +956,10 @@ ${assetScripts}
     ];
     liveProcRow?.isConnected && liveProcRow.remove(); // 动态行完成使命，随折叠收场
     if (!items.length) return;
-    let det = stepsEl.querySelector(":scope > .proc-box");
+    const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
+    // 本轮自己的折叠条（紧跟本轮用户气泡）存在则归并，否则新建——保证每回合各一条折叠条，多轮回放/续聊时序都不乱
+    let det = lastMe?.nextElementSibling;
+    det = det?.classList.contains("proc-box") ? det : null;
     if (det) {
       // 已有折叠条（结果落地时建过）：归并后到的收尾行，计数同步刷新
       const body = det.querySelector(".proc-body");
@@ -926,7 +974,6 @@ ${assetScripts}
     const body = document.createElement("div");
     body.className = "proc-body";
     det.append(sum, body);
-    const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
     lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
     for (const el of items) body.appendChild(el);
   }
@@ -1637,8 +1684,9 @@ ${assetScripts}
         for (const ev of d.events ?? []) {
           if (ev.user) addUserBubble(ev.text);
           else addStep(ev.text, false, ev.md);
+          if (ev.md) collapseProcess(); // 回放按轮折叠（与切换会话回放口径一致）
         }
-        collapseProcess(); // 历史回放的执行过程折叠（与切换会话回放口径一致）
+        collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
         addStep(`检测到 relay 重启，已自动重挂会话（新任务 ${d.taskId}，历史 ${d.events?.length ?? 0} 条已恢复）`, "warn");
         setStatus(d.statusText || "对话中（可继续输入）");
         setRunning(false);
@@ -1828,6 +1876,8 @@ ${assetScripts}
     await stopRunningTurn(); // 旧回合进行中也放行切换：先自动停掉（会话保留）
     pollGen++; // 停掉当前任务轮询
     resetTask();
+    pendingQueue.length = 0; // 切会话丢弃待发送队列（属于上一个会话的排队内容）
+    renderPending();
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el);
     stepsEl.replaceChildren();
     hideSessions();
@@ -1847,8 +1897,9 @@ ${assetScripts}
       for (const ev of d.events ?? []) {
         if (ev.user) addUserBubble(ev.text);
         else addStep(ev.text, false, ev.md);
+        if (ev.md) collapseProcess(); // 回放按轮折叠：每轮结果落地即收该轮过程，各回合各一条折叠条
       }
-      collapseProcess(); // 历史回放的执行过程折叠（与 live 终态折叠口径一致），突出最终回复
+      collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
       addStep(`已切换到会话 ${d.taskId}（共 ${d.events?.length ?? 0} 条记录），可直接继续输入`);
       setStatus(d.statusText || "对话中（可继续输入）");
       setRunning(false);
@@ -1960,6 +2011,7 @@ ${assetScripts}
           if (done) {
             collapseProcess(); // 终态兜底清扫：结果后才到的收尾行也归入同一折叠条（已有条则归并）
             procCollapsed = true;
+            flushNextPending(); // 待发送队列：回合结束自动补发下一条
           } else if (!done) procCollapsed = false;
         }
         if (d.command) {
@@ -2024,6 +2076,15 @@ ${assetScripts}
     let task = inputEl.value.trim();
     if (!task && attach.length) task = "请查看附件内容并处理"; // 纯附件发送：给 agent 一句指令
     if (!task) return;
+    if (!autoFlush && !stopBtn.hidden && chatMode && activeTaskId) {
+      // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发
+      pendingQueue.push(task);
+      inputEl.value = "";
+      autoGrow();
+      renderPending();
+      setStatus(`执行中：已加入待发送（${pendingQueue.length} 条），本回合结束自动发出`);
+      return;
+    }
     inputEl.value = "";
     autoGrow();
     // 「记住：xxx」→ 存本页经验，不执行任务
