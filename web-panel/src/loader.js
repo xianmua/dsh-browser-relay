@@ -122,14 +122,14 @@ export function mountPanel(init = {}) {
       }
       .title { font-size: 14px; font-weight: 600; letter-spacing: .5px; }
       .hleft { display: inline-flex; align-items: center; gap: 8px; }
-      .settings, .collapse, .newchat, .sessions {
+      .settings, .collapse, .sessions {
         width: 24px; height: 24px; border: none; background: none; cursor: pointer;
         color: #999; border-radius: 6px; display: inline-flex; align-items: center;
         justify-content: center; padding: 0;
       }
       .settings:hover, .collapse:hover { color: #333; background: #f0f0f0; }
-      .sessions:hover, .newchat:hover { color: #333; background: #f0f0f0; }
-      .settings svg, .collapse svg, .newchat svg, .sessions svg { width: 14px; height: 14px; }
+      .sessions:hover { color: #333; background: #f0f0f0; }
+      .settings svg, .collapse svg, .sessions svg { width: 14px; height: 14px; }
       .status-line { display: none; } /* 状态栏取消展示：错误提示走消息流，运行态看执行/停止按钮与步骤流 */
       .steps {
         flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 12px;
@@ -362,9 +362,6 @@ export function mountPanel(init = {}) {
           <span class="title">页面 AI 助手</span>
         </span>
         <span>
-          <button class="newchat" title="开新会话（断开当前任务，下一条输入将新建任务）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </button>
           <button class="settings" title="设置（Relay 地址 / Token / 工作区 / 智能等级 / 自定义 prompt）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
@@ -413,7 +410,7 @@ export function mountPanel(init = {}) {
   const qboxEl = $(".qbox");
   const cboxEl = $(".cbox");
   const setboxEl = $(".setbox");
-  const sessboxEl = $(".sessbox");
+  const sessboxEl = $(".sessbox:not(.setbox)"); // 排除设置抽屉（.setbox 也带 sessbox 壳类，曾致会话列表渲染进「设置」标题下）
   const sessListEl = sessboxEl?.querySelector(".slist") ?? sessboxEl;
   const inputEl = $(".input-row textarea");
   const runBtn = $(".btn.run");
@@ -726,6 +723,7 @@ ${assetScripts}
         const body = document.createElement("div");
         body.className = "think-body";
         det.append(sum, body);
+        ensureLiveProc(); // 回合首行即思考时归档容器尚未建（addUserBubble 刚重置），先建再挂
         procArchive.appendChild(det); // 思考块进离线归档，终态随归档一起进折叠条
         curThink = det;
       }
@@ -2435,7 +2433,6 @@ ${assetScripts}
 
   runBtn.addEventListener("click", run);
   stopBtn.addEventListener("click", stop);
-  $(".newchat").addEventListener("click", newChat);
   $(".settings").addEventListener("click", async () => {
     if (isExt) {
       chrome.runtime.sendMessage({ type: "open-options" });
