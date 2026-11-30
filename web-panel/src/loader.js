@@ -121,6 +121,7 @@ export function mountPanel(init = {}) {
         padding: 12px 16px; background: #fafafa; border-bottom: 1px solid #f0f0f0; user-select: none;
       }
       .title { font-size: 14px; font-weight: 600; letter-spacing: .5px; }
+      .hleft { display: inline-flex; align-items: center; gap: 8px; }
       .settings, .collapse, .newchat, .sessions {
         width: 24px; height: 24px; border: none; background: none; cursor: pointer;
         color: #999; border-radius: 6px; display: inline-flex; align-items: center;
@@ -174,6 +175,10 @@ export function mountPanel(init = {}) {
       .srow .s-title { color: #333; flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .srow .s-id { color: #999; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .srow .s-time { color: #666; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+      .srow .s-del { border: none; background: none; cursor: pointer; color: #bbb; font-size: 13px; padding: 2px 4px; line-height: 1; border-radius: 4px; flex-shrink: 0; }
+      .srow .s-del:hover { color: #c5221f; background: #fdecea; }
+      .shead .s-new { margin-left: auto; border: 1px solid #d9d9d9; background: #fff; color: #444; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer; }
+      .shead .s-new:hover { color: #1a73e8; border-color: #1a73e8; }
       .step.md code { background: #f6f8fa; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
       .step.md pre code { background: none; padding: 0; }
       /* hljs token 配色（github light，匹配浅色代码底） */
@@ -350,13 +355,15 @@ export function mountPanel(init = {}) {
     <div class="panel" hidden>
       <div class="grip" title="拖拽调整大小"></div>
       <div class="header">
-        <span class="title">页面 AI 助手</span>
+        <span class="hleft">
+          <button class="sessions" title="会话列表">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+          <span class="title">页面 AI 助手</span>
+        </span>
         <span>
           <button class="newchat" title="开新会话（断开当前任务，下一条输入将新建任务）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </button>
-          <button class="sessions" title="历史会话列表">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
           </button>
           <button class="settings" title="设置（Relay 地址 / Token / 工作区 / 智能等级 / 自定义 prompt）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -376,7 +383,7 @@ export function mountPanel(init = {}) {
       </div>
       <div class="menu" hidden></div>
       <div class="sessbox">
-        <div class="shead"><button class="sback" title="返回">‹</button><span>历史会话</span></div>
+        <div class="shead"><button class="sback" title="返回">‹</button><span>会话列表</span><button class="s-new" title="创建新会话（断开当前任务，下一条输入将新建任务）">创建会话</button></div>
         <div class="slist"></div>
       </div>
       <div class="pending-bar" hidden></div>
@@ -1864,7 +1871,17 @@ ${assetScripts}
       const time = document.createElement("span");
       time.className = "s-time";
       time.textContent = fmtTime(entry.ts);
-      row.append(title, id, time);
+      const del = document.createElement("button");
+      del.className = "s-del";
+      del.textContent = "✕";
+      del.title = "删除该会话记录（仅移除面板记录，不影响 DSH 侧会话）";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation(); // 不触发行的切换/回放
+        const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
+        localStorage.setItem(SESS_KEY, JSON.stringify(list));
+        toggleSessions(); // 重渲染列表（含空态提示）
+      });
+      row.append(title, id, time, del);
       row.addEventListener("click", () => loadSession(entry));
       sessListEl.appendChild(row);
     }
@@ -1912,6 +1929,10 @@ ${assetScripts}
     }
   }
   $(".sessions").addEventListener("click", toggleSessions);
+  $(".s-new").addEventListener("click", () => {
+    hideSessions(); // 收起抽屉
+    newChat(); // 创建新会话（断开当前任务，下一条输入新建任务）
+  });
   sessboxEl.querySelector(".sback").addEventListener("click", hideSessions);
 
   // 抽屉吸顶位置上下拖动（会话/设置共用同一停靠位与记忆）：按住标题栏改 top（0 ~ 视口高-60）
