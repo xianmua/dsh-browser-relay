@@ -218,6 +218,12 @@ export function mountPanel(init = {}) {
         color: #b45309; background: #fdf6ec; border-radius: 6px;
         padding: 4px 8px; margin: 2px 0; border-bottom: none;
       }
+      /* 执行中唯一可见的过程动态行：灰色单行，每步原地刷新内容 */
+      .step.live-proc {
+        color: #999; font-size: 12px; border-bottom: none;
+        padding: 3px 0 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .step.live-proc::before { content: "◦ "; color: #ccc; }
       .steps .step:last-child { border-bottom: none; }
       details.think { padding: 2px 0; border-bottom: 1px solid #f7f7f7; }
       details.think summary {
@@ -516,6 +522,19 @@ export function mountPanel(init = {}) {
     inputEl.disabled = running;
   }
   let curThink = null; // 连续思考行的折叠组（DSH 风格：收起一行摘要，点开看片段）
+  // 执行中单行动态展示：过程只保留一条灰色行原地刷新（用户只要一句动态进展，不要刷屏）；
+  // 完整过程行离线归档在 procArchive，终态由 collapseProcess 灌进「执行过程」折叠条
+  let liveProcRow = null;
+  let procArchive = null;
+  function ensureLiveProc() {
+    if (!liveProcRow?.isConnected) {
+      liveProcRow = document.createElement("div");
+      liveProcRow.className = "step live-proc";
+      stepsEl.appendChild(liveProcRow);
+      procArchive = document.createElement("div"); // 离线节点，不进 DOM
+    }
+    return liveProcRow;
+  }
   // markdown 渲染：marked + DOMPurify（README 级：表格/嵌套列表/引用块等）；链接强制新标签打开
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") {
@@ -607,6 +626,9 @@ ${assetScripts}
   }
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
+    curThink = null;
+    liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
+    procArchive = null;
     const el = document.createElement("div");
     el.className = "step me";
     const attBlock = text.match(/\n?\[附件已保存[^\]]*\]\n((?:- .+(?:\n|$))+)/);
@@ -644,34 +666,35 @@ ${assetScripts}
   }
   function addStep(text, isError = false, md = false) {
     if (!isError && /^(思考：|模型推理中…)/.test(text)) {
-      if (!curThink || !curThink.isConnected) {
+      if (!curThink) {
         const det = document.createElement("details");
         det.className = "think";
-        det.open = true; // 执行中思考块展开：单句实时可见，用户能看到进展；终态折叠时统一收拢
         const sum = document.createElement("summary");
         sum.textContent = "思考";
         const body = document.createElement("div");
         body.className = "think-body";
         det.append(sum, body);
-        stepsEl.appendChild(det); // 执行中平铺可见，回合终态由 collapseProcess 统一收进折叠条
+        procArchive.appendChild(det); // 思考块进离线归档，终态随归档一起进折叠条
         curThink = det;
       }
       const line = document.createElement("div");
       line.textContent = text;
-      const body = curThink.querySelector(".think-body");
-      body.appendChild(line);
-      body.scrollTop = body.scrollHeight;
+      curThink.querySelector(".think-body").appendChild(line);
+      ensureLiveProc().textContent = text; // 执行中只刷新那条灰色动态行
       stepsEl.scrollTop = stepsEl.scrollHeight;
       return;
     }
     curThink = null;
     const div = document.createElement("div");
     div.className = isError === "warn" ? "step warn" : isError ? "step err" : md ? "step md" : "step";
-    // 先入列再渲染：async 函数首个 await 前同步执行，若先调 renderMdCore，
-    // core 已预加载时会同步跑完 isConnected 检查（此时 div 还没挂进文档，恒为离场）直接跳过渲染
-    // 过程行（执行/等待/思考）执行中全部平铺单句可见，用户实时看到进展；
-    // 回合终态/结果落地时由 collapseProcess 统一收进「执行过程」折叠条，突出最终回复
-    stepsEl.appendChild(div);
+    // 过程行离线归档 + 单行动态刷新；错误、warn 与 md 最终回复保持平铺可见
+    const live = !isError && !md;
+    if (live) {
+      procArchive.appendChild(div);
+      ensureLiveProc().textContent = text;
+    } else {
+      stepsEl.appendChild(div);
+    }
     if (md) {
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
@@ -871,29 +894,31 @@ ${assetScripts}
   }
 
   // 对齐 DSH web UI：回合结束后把过程步骤（执行/等待/思考）收进可折叠条，突出最终回复。
-  // 已有折叠条则归并进去（结果之后才到的收尾行也统一收纳），保持整回合只有一个大折叠
+  // 执行中过程行都离线归档在 procArchive（页面只见那条灰色动态行），此处从归档灌入；
+  // DOM 里散落的收尾行（warn 等）一并归入。已有折叠条则归并，保持整回合只有一个大折叠
   function collapseProcess() {
-    const items = [...stepsEl.children].filter(
-      (el) =>
-        (el.classList.contains("step") &&
-          !el.classList.contains("md") &&
-          !el.classList.contains("me") &&
-          !el.classList.contains("err")) ||
-        el.classList.contains("think"),
-    );
+    const items = [
+      ...(procArchive?.children ?? []),
+      ...[...stepsEl.children].filter(
+        (el) =>
+          (el.classList.contains("step") &&
+            !el.classList.contains("md") &&
+            !el.classList.contains("me") &&
+            !el.classList.contains("err") &&
+            !el.classList.contains("live-proc")) ||
+          el.classList.contains("think"),
+      ),
+    ];
+    liveProcRow?.isConnected && liveProcRow.remove(); // 动态行完成使命，随折叠收场
+    if (!items.length) return;
     let det = stepsEl.querySelector(":scope > .proc-box");
     if (det) {
       // 已有折叠条（结果落地时建过）：归并后到的收尾行，计数同步刷新
-      if (!items.length) return;
       const body = det.querySelector(".proc-body");
-      for (const el of items) {
-        if (el.classList.contains("think")) el.open = false; // 执行中展开的思考块，收拢时统一关闭
-        body.appendChild(el);
-      }
+      for (const el of items) body.appendChild(el);
       det.querySelector("summary").textContent = `执行过程（${body.children.length} 步）`;
       return;
     }
-    if (items.length < 2) return; // 过程太短不折
     det = document.createElement("details");
     det.className = "proc-box";
     const sum = document.createElement("summary");
@@ -901,11 +926,9 @@ ${assetScripts}
     const body = document.createElement("div");
     body.className = "proc-body";
     det.append(sum, body);
-    stepsEl.insertBefore(det, items[0]);
-    for (const el of items) {
-      if (el.classList.contains("think")) el.open = false; // 执行中展开的思考块，收拢时统一关闭
-      body.appendChild(el);
-    }
+    const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
+    lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
+    for (const el of items) body.appendChild(el);
   }
 
   // 降级统计埋点：legacy 备胎触发次数 + 最近原因（localStorage 持久，诊断面板展示）。
