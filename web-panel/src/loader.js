@@ -1152,7 +1152,7 @@ ${assetScripts}
     // 旧档位名迁移：read/browser/browserFx→page；页面版封顶 L4 且档位名必须合法（all/L5 等非法值→dsh）
     cfg.aiLevel =
       { read: "page", browser: "page", browserFx: "page" }[o.aiLevel] || o.aiLevel || cfg.aiLevel;
-    if (!isExt && (cfg.aiLevel === "all" || !["none", "page", "site", "dsh"].includes(cfg.aiLevel)))
+    if (!isExt && (cfg.aiLevel === "all" || !["none", "page", "site", "dsh", "dshonly"].includes(cfg.aiLevel)))
       cfg.aiLevel = "dsh";
     // 会话级显式设置优先；未设置（空）回落页面全局
     cfg.showFx = sessFx !== "" ? sessFx === "1" : o.showFx === true || cfg.showFx === true;
@@ -1472,7 +1472,7 @@ ${assetScripts}
     const c = await ensureController();
     // 操作轨迹特效：独立开关 showFx，开启且档位≠L1（none）时显示模拟光标（hideMask 兜底收掉已展示的）
     const cfg = await readCfg();
-    const wantFx = cfg.showFx === true && cfg.aiLevel !== "none";
+    const wantFx = cfg.showFx === true && cfg.aiLevel !== "none" && cfg.aiLevel !== "dshonly";
     try {
       if (wantFx) await c.showMask();
       else await c.hideMask();
@@ -2499,7 +2499,7 @@ ${assetScripts}
       <label>Relay Token</label><input class="s-token" value="${esc(cfg.apiKey)}"${isExt ? "" : " disabled"}>
       <label>工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws" value="${esc(cfg.workspace)}" placeholder="/绝对路径/到/工作区"${isExt ? "" : " disabled"}>
       <label>智能等级</label>
-      <select class="s-scope"${isExt ? "" : " disabled"}><option value="none">L1：仅问答（不触碰页面）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}</select>
+      <select class="s-scope"${isExt ? "" : " disabled"}><option value="dshonly">L0：纯 DSH（不触碰页面）</option><option value="none">L1：仅问答（不触碰页面）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}</select>
       <label>特效（会话级，随会话保存切换；未设置时回落页面全局）</label>
       <select class="s-fx"><option value="">未设置（回落全局）</option><option value="1">开（模拟光标 + 操作特效）</option><option value="0">关（静默执行）</option></select>
       <label>本会话 prompt（随会话保存切换，与页面全局 prompt 拼接后随任务下发）</label><textarea class="s-prompt" placeholder="当前会话的专属要求，如输出格式、固定流程">${esc(sessPrompt)}</textarea>
