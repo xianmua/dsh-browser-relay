@@ -629,8 +629,7 @@ export function mountPanel(init = {}) {
   // 完整过程行离线归档在 procArchive，终态由 collapseProcess 灌进「执行过程」折叠条
   let liveProcRow = null;
   let procArchive = null;
-  let turnMdEl = null; // 本回合最近的平铺 md；新 md 到达且中间有过工具活动时把它折进过程折叠条
-  let stepsSinceMd = 0; // 上一条平铺 md 之后累计的过程行数：>0 = 中间结果需归档；=0 = 连续 md 分段（最终回答被拆成多条），保持平铺
+  let turnMdEl = null; // 本回合最近的平铺 md（仅用于 act-bar 管理：复制/用时条只留最后一段下方）
   function ensureLiveProc() {
     if (!liveProcRow?.isConnected) {
       liveProcRow = document.createElement("div");
@@ -779,7 +778,6 @@ ${assetScripts}
     liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
     procArchive = null;
     turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
-    stepsSinceMd = 0;
   }
   function addStep(text, isError = false, md = false) {
     if (!isError && /^(思考：|模型推理中…)/.test(text)) {
@@ -798,7 +796,6 @@ ${assetScripts}
       const line = document.createElement("div");
       line.textContent = text;
       curThink.querySelector(".think-body").appendChild(line);
-      stepsSinceMd++; // 思考也是回合继续推进的信号：其后的旧 md 判为中间结果
       ensureLiveProc().textContent = text; // 执行中只刷新那条灰色动态行
       stepsEl.scrollTop = stepsEl.scrollHeight;
       return;
@@ -811,24 +808,19 @@ ${assetScripts}
     if (live) {
       ensureLiveProc(); // 归档容器随动态行创建；回合首行即过程行时尚未建（0.7.69 只修了思考分支，此处同病）
       procArchive.appendChild(div);
-      stepsSinceMd++; // 工具活动累计：决定下一条 md 到达时旧 md 是否归档
       ensureLiveProc().textContent = text;
     } else {
       stepsEl.appendChild(div);
     }
     if (md) {
-      // 上一条平铺 md 的处置：中间有过工具活动（stepsSinceMd>0）→ 判为中间结果归入折叠条；
-      // 连续到达（=0）→ 最终回答的分段，保持平铺（0.8.4 修复长回答被拆多条时只显示最后一段）
+      // md 回复一旦平铺就永久保持平铺（0.8.14 回退 0.7.73 的中间结果归档：
+      // 复合信息场景——先文字回答、中间跑工具/思考、再续内容——旧答案被误折进
+      // 「执行过程」折叠条，用户明确要求答案不折叠；折叠条只装过程行
       if (turnMdEl?.isConnected) {
         turnMdEl.nextElementSibling?.classList.contains("act-bar") &&
           turnMdEl.nextElementSibling.remove(); // 旧 md 的复制/用时条作废（用时是整回合口径，条只留最后一段下方）
-        if (stepsSinceMd > 0) {
-          ensureLiveProc();
-          procArchive.appendChild(turnMdEl);
-        }
       }
       turnMdEl = div;
-      stepsSinceMd = 0;
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
         .catch(() => text)

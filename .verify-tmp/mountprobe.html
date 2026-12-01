@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>probe</title>
+<body style="margin:0">
+<script>
+  window.__ev = [];
+  window.addEventListener("error", (e) => window.__ev.push("ERR " + e.message));
+  window.addEventListener("unhandledrejection", (e) => window.__ev.push("REJ " + String(e.reason).slice(0, 120)));
+  fetch("/report", { method: "POST", body: JSON.stringify({ page: "probe-boot", at: new Date().toISOString(), lines: ["页面脚本已执行"] }) }).catch(() => {});
+</script>
+<script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916" data-ai-level="L4"></script>
+<script>
+  let n = 0;
+  const t = setInterval(() => {
+    n++;
+    const host = document.getElementById("dsh-ai-host");
+    const lines = [
+      "tick=" + n,
+      "hasHost=" + !!host,
+      "hasShadow=" + !!(host && host.shadowRoot),
+      "panelEl=" + !!(host && host.shadowRoot && host.shadowRoot.querySelector(".panel")),
+      "ev=" + JSON.stringify(window.__ev).slice(0, 300),
+    ];
+    fetch("/report", { method: "POST", body: JSON.stringify({ page: "probe", at: new Date().toISOString(), lines }) }).catch(() => {});
+    if (n >= 12) clearInterval(t);
+  }, 2000);
+</script>
