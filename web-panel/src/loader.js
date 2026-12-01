@@ -245,7 +245,9 @@ export function mountPanel(init = {}) {
         color: #aaa; font-size: 12px; padding: 0 0 4px 10px;
         max-height: 180px; overflow-y: auto;
       }
-      details.proc-box { border-bottom: 1px solid #f0f0f0; padding: 2px 0; }
+      details.proc-box { border-bottom: 1px solid #f0f0f0; padding: 2px 8px 4px; margin: 4px 0; background: #f7f8fa; border-radius: 8px; }
+      details.proc-box .proc-body { padding: 0 0 4px 8px; }
+      details.proc-box .proc-body .step { background: transparent; }
       details.proc-box summary {
         cursor: pointer; color: #999; font-size: 12px; line-height: 1.9;
         list-style: none; user-select: none; white-space: nowrap;
@@ -254,7 +256,6 @@ export function mountPanel(init = {}) {
       details.proc-box summary::-webkit-details-marker { display: none; }
       details.proc-box summary::before { content: "▸ "; color: #bbb; }
       details.proc-box[open] summary::before { content: "▾ "; color: #bbb; }
-      details.proc-box .proc-body { padding: 0 0 4px 8px; }
       .divider { text-align: center; color: #bbb; font-size: 12px; padding: 6px 0 2px; }
       .input-row { padding: 12px 14px 14px; background: #fafafa; border-top: 1px solid #f0f0f0; }
       /* 输入壳：一圈边框包住多行文本 + 底部操作行（对齐 Trae/DSH 输入样式） */
