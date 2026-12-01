@@ -2,6 +2,11 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.8.7 变更摘要（2026-12-01）
+
+1. 修复深度搜索等 DSH 原生长工具执行期间面板提前熄火：全静默兜底阈值 15s→90s（长原生工具执行期间 relay 侧无任何事件，15s 误判回合实质结束，服务器实测深度搜索 81s 期间面板熄火）；
+2. 新增误收敛自愈：静默兜底在回合圈未闭合（turn/end 从未出现）时收敛属于猜测，标记 prematureConverged，下一个内容事件（tool/call / assistant/message）到达即拉回执行中；正常 whenIdle/turn/end 收敛路径不受影响，真挂死回合最迟 90s 兜底。
+
 ## 版本 0.8.6 变更摘要（2026-12-01）
 
 1. 修复会话回放把 DSH 内部系统提示当用户气泡展示：INTERNAL_USER_NOISE 新增「You are repeating the exact same tool call（防重复调用告警）」「Time sampled while preparing turn（时间采样快照）」两类；live 透传与历史回放共用该过滤器，一处修复双路径生效。
