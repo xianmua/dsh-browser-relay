@@ -2,6 +2,11 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.8.9 变更摘要（2026-12-01）
+
+1. 状态判定根治：接入 DSH agent-loop 注册的 turnBoundary 投影（sessionProjections.stateOf(session,"turnBoundary")）——openTurnStartSeq 非空=回合未闭合、lastStepBoundary.kind==="start"=有工具/步骤正在执行。圈定兜底与静默兜底（replyLanded/allSilent 两档）全部先查该忙碌态，busy 时不再收敛，深度搜索等长原生工具期间面板不再熄火。
+2. 投影不可用时自动退回 0.8.7 启发式行为（90s 静默 + prematureConverged 自愈）；busy 超过 10 分钟（疑似 agent 死亡、step 永不闭合）走超长兜底收敛。
+
 ## 版本 0.8.8 变更摘要（2026-12-01）
 
 1. 修复 DSH 防重复调用内部告警「Repeated tool call detected: …」（assistant 通道注入，与 0.8.6 的 user 通道变体同族异文）被当 md 回复平铺展示：INTERNAL_USER_NOISE 补特征，live 透传与历史回放的 assistant 分支同步应用过滤器。
