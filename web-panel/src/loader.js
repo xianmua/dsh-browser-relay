@@ -308,6 +308,7 @@ export function mountPanel(init = {}) {
       .pending-chip .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
       .pending-chip button { border: none; background: none; cursor: pointer; color: #999; font-size: 13px; padding: 0; line-height: 1; flex-shrink: 0; }
       .pending-chip button:hover { color: #c5221f; }
+      .pending-chip button.up:hover { color: #1a73e8; }
       .att {
         position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
         background: #fff; border: 1px solid #e2e2e2; border-radius: 8px; font-size: 12px; color: #555;
@@ -573,7 +574,26 @@ export function mountPanel(init = {}) {
         pendingQueue.splice(i, 1);
         renderPending();
       });
-      chip.append(txt, del);
+      const send = document.createElement("button");
+      send.className = "up";
+      send.textContent = "↑";
+      send.title = "立即发送：中断当前回合，优先发出这条";
+      send.addEventListener("click", async () => {
+        const t = pendingQueue.splice(i, 1)[0];
+        renderPending();
+        inputEl.value = t;
+        autoGrow();
+        autoFlush = true; // 绕过「执行中排队」判断，否则又被送回队列
+        try {
+          if (!stopBtn.hidden) await stopRunningTurn(); // 回合未结束先停（等同点停止），消息立即提交新回合
+          await run();
+        } catch {
+          /* 发送失败信息已由 run/stop 链路提示 */
+        } finally {
+          autoFlush = false;
+        }
+      });
+      chip.append(txt, del, send);
       list.appendChild(chip);
     });
   }
