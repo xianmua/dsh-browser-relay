@@ -2143,7 +2143,9 @@ ${assetScripts}
     let task = inputEl.value.trim();
     if (!task && attach.length) task = "请查看附件内容并处理"; // 纯附件发送：给 agent 一句指令
     if (!task) return;
-    if (!autoFlush && !stopBtn.hidden && chatMode && activeTaskId) {
+    // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发；斜杠命令除外——
+    // 入队会把 /compact 等当续聊文本补发（DSH 不识别），必须在下方命令路由立即执行（执行中 relay 会 409 明确提示）
+    if (!/^\//.test(task) && !autoFlush && !stopBtn.hidden && chatMode && activeTaskId) {
       // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发
       pendingQueue.push(task);
       inputEl.value = "";
