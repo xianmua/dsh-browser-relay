@@ -358,6 +358,11 @@ export function mountPanel(init = {}) {
         border: none; border-radius: 6px; background: #1a1a1a; color: #fff;
       }
       .qbox .qsub:disabled { background: #bbb; cursor: not-allowed; }
+      /* 提交+跳过并排：跳过为次要动作（白底描边），全部不选按推荐方案继续 */
+      .qbox .qrow { display: flex; gap: 8px; margin-top: 2px; }
+      .qbox .qrow .qsub { flex: 1; }
+      .qbox .qrow .qskip { background: #fff; color: #666; border: 1px solid #ddd; }
+      .qbox .qrow .qskip:disabled { background: #f5f5f5; color: #bbb; cursor: not-allowed; }
       /* 设置抽屉：复用 .sessbox 抽屉壳（全高右侧滑入），仅覆盖表单区留白 */
       .setbox .slist { padding: 10px 16px; font-size: 13px; }
       .setbox label { display: block; color: #999; font-size: 12px; margin: 6px 0 2px; }
@@ -1877,7 +1882,13 @@ ${assetScripts}
           return {
             label: s.name,
             sub: desc.slice(0, 15) + (desc.length > 15 ? "…" : ""),
-            onClick: () => runCmd(`/${s.name}`),
+            // 技能只回填输入框不立即发送：用户补一句话说明再手动发（/plan、/compact 等命令仍即时执行）
+            onClick: () => {
+              inputEl.value = `/${s.name} `;
+              autoGrow();
+              inputEl.focus();
+              setStatus(`已填入技能「${s.name}」，补充说明后手动发送`);
+            },
           };
         }),
       ]);
@@ -2217,11 +2228,17 @@ ${assetScripts}
         return;
       }
       const name = task.replace(/^\//, "").trim().split(/\s+/)[0];
-      if (!(await ensureSkills()).some((s) => s.name === name)) {
-        addUserBubble(task);
-        runSlash({ action: task.replace(/^\//, "") }, "命令");
+      if ((await ensureSkills()).some((s) => s.name === name)) {
+        // 技能不立即发送：回填输入框（带尾随空格便于补说明），用户确认后手动发；命令（/compact 等）保持即时执行
+        inputEl.value = `${task} `.replace(/\s+$/, " ");
+        autoGrow();
+        inputEl.focus();
+        setStatus(`已填入技能「${name}」，补充说明后手动发送`);
         return;
       }
+      addUserBubble(task);
+      runSlash({ action: task.replace(/^\//, "") }, "命令");
+      return;
     }
     if (activeTaskId && !chatMode) {
       // 旧任务回合未结束也可直接发起新任务：先自动停掉旧回合（会话保留），后续走新任务分支
@@ -2334,6 +2351,8 @@ ${assetScripts}
     else delete qboxEl.dataset.src; // 任务卡覆盖孤儿卡时清标记，hide 守卫按来源放行
     const picks = q.questions.map(() => new Set()); // 每问已选项
     const inputs = [];
+    const customLabels = []; // 每问的「文字描述」类选项标签：选中即显示输入框，提交值走 custom 答案
+    const CUSTOM_RE = /文字描述|自定义|其他/;
     const el = (tag, cls, text) => {
       const n = document.createElement(tag);
       n.className = cls;
@@ -2347,6 +2366,7 @@ ${assetScripts}
       el("div", "qt", item.question);
       if (item.options?.length) {
         for (const label of item.options) {
+          if (!customLabels[i] && CUSTOM_RE.test(label)) customLabels[i] = label;
           const b = el("button", "qopt", label);
           b.addEventListener("click", () => {
             if (item.multiSelect)
@@ -2358,12 +2378,40 @@ ${assetScripts}
             refreshHighlight();
           });
         }
+        if (customLabels[i]) {
+          // 「其他主题（文字描述）」类选项：选中后展开输入框，提交时作为该问 custom 答案
+          inputs[i] = el("input", "qin");
+          inputs[i].placeholder = "请输入文字描述";
+          inputs[i].style.display = "none";
+        }
       } else {
         inputs[i] = el("input", "qin");
         inputs[i].placeholder = "自定义回答";
       }
     });
-    const sub = el("button", "qsub", "提交回答");
+    const submitAnswer = async (answers, btn) => {
+      btn.disabled = true;
+      try {
+        await api(opts.answerUrl || `/task/${activeTaskId}/answer`, {
+          method: "POST",
+          body: JSON.stringify({ callId: q.callId, answers }),
+        });
+        // 回答气泡由 relay answerRoute 以 user 事件下发（会唤醒挂起的 poll），本地不再 addStep 防重复
+        hideQuestion();
+      } catch (e) {
+        setStatus(`回答失败：${e.message}`);
+        btn.disabled = false;
+      }
+    };
+    const qrow = el("div", "qrow");
+    const sub = document.createElement("button");
+    sub.className = "qsub";
+    sub.textContent = "提交回答";
+    qrow.append(sub);
+    const skip = document.createElement("button");
+    skip.className = "qsub qskip";
+    skip.textContent = "跳过";
+    qrow.append(skip);
     sub.addEventListener("click", async () => {
       const answers = q.questions.map((item, i) => ({
         id: item.id,
@@ -2375,28 +2423,27 @@ ${assetScripts}
         setStatus(`第 ${bad + 1} 问尚未作答`);
         return;
       }
-      sub.disabled = true;
-      try {
-        await api(opts.answerUrl || `/task/${activeTaskId}/answer`, {
-          method: "POST",
-          body: JSON.stringify({ callId: q.callId, answers }),
-        });
-        // 回答气泡由 relay answerRoute 以 user 事件下发（会唤醒挂起的 poll），本地不再 addStep 防重复
-        hideQuestion();
-      } catch (e) {
-        setStatus(`回答失败：${e.message}`);
-        sub.disabled = false;
-      }
+      await submitAnswer(answers, sub);
+    });
+    skip.addEventListener("click", async () => {
+      // 跳过 = 全部不选，交由 agent 按推荐方案继续；已填的文字描述仍随答案带上
+      const answers = q.questions.map((item, i) => ({
+        id: item.id,
+        selected: [],
+        custom: inputs[i]?.value.trim() || "（跳过：请按推荐方案继续）",
+      }));
+      await submitAnswer(answers, skip);
     });
     qboxEl.hidden = false;
     setStatus("等待回答");
     function refreshHighlight() {
-      // 按渲染顺序重刷所有选项按钮高亮（与 picks 对齐）
+      // 按渲染顺序重刷所有选项按钮高亮（与 picks 对齐）；「文字描述」类选项选中时联动展开输入框
       const btns = [...qboxEl.querySelectorAll(".qopt")];
       let bi = 0;
       q.questions.forEach((item, i) => {
         if (!item.options?.length) return;
         for (const label of item.options) btns[bi++]?.classList.toggle("on", picks[i].has(label));
+        if (customLabels[i] && inputs[i]) inputs[i].style.display = picks[i].has(customLabels[i]) ? "" : "none";
       });
     }
   }
