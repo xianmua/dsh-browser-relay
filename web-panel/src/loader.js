@@ -285,7 +285,8 @@ export function mountPanel(init = {}) {
       /* 附件预览条：粘贴的图片缩略图/文件名 chip，发送前可单个移除 */
       .attach-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fafafa; }
       /* 待发送队列：执行中排队的消息，整行一条可单条撤回，头部可折叠/展开，回合结束自动补发 */
-      .pending-bar { padding: 6px 14px 0; }
+      .pending-bar { padding: 2px 2px 0; }
+      .pending-bar .pb-list { padding-bottom: 4px; }
       .pending-bar .pb-head {
         display: flex; width: 100%; align-items: center; gap: 6px;
         border: none; background: #f5f6f8; border-radius: 6px; padding: 5px 10px;
@@ -397,10 +398,10 @@ export function mountPanel(init = {}) {
         <div class="shead"><button class="sback" title="返回">‹</button><span>会话列表</span><button class="s-new" title="创建新会话（断开当前任务，下一条输入将新建任务）">创建会话</button></div>
         <div class="slist"></div>
       </div>
-      <div class="pending-bar" hidden><button class="pb-head" type="button" title="折叠/展开待发送列表"><span class="pb-arrow">▾</span><span>待发送</span><span class="pb-count"></span></button><div class="pb-list"></div></div>
       <div class="attach-bar" hidden></div>
       <div class="input-row">
         <div class="input-shell">
+          <div class="pending-bar" hidden><button class="pb-head" type="button" title="折叠/展开待发送列表"><span class="pb-arrow">▾</span><span>待发送</span><span class="pb-count"></span></button><div class="pb-list"></div></div>
           <textarea rows="1" placeholder="发送消息，可通过 shift + enter 换行，输入 / 唤起命令（「记住：xxx」沉淀经验）"></textarea>
           <div class="input-actions">
             <button class="attach-btn" type="button" title="上传附件">
