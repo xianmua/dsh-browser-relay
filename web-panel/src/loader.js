@@ -217,7 +217,7 @@ export function mountPanel(init = {}) {
       /* 用户气泡内附件图形化：图片缩略图（点击看原图）+ 文件 chip，替代裸路径文本 */
       .step.me .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       .step.me .att-row img { max-width: 130px; max-height: 92px; border-radius: 6px; cursor: zoom-in; display: block; }
-      .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); color: #9ecbff; cursor: pointer; }
+      .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); color: #9ecbff; cursor: pointer; text-decoration: none; }
       .step.me .att-row .fchip:hover { background: rgba(255,255,255,.22); }
       .step.err {
         color: #c5221f; background: #fdf0ef; border-radius: 6px;
@@ -739,21 +739,28 @@ ${assetScripts}
         if (!mm) continue;
         const [, name, p] = mm;
         const rel = `dsh-relay-uploads/${String(p).split(/[\\/]/).pop()}`; // 上传端点固定目录，从任意路径形态还原相对路径
+        // 统一链接式 chip（缩略图依赖 /file 端点时序常破图，弃用）：图片 🖼 点击新窗口看原图，文件 📄 点击复制路径
+        const chip = document.createElement("a");
+        chip.className = "fchip";
+        chip.textContent = `${/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(rel) ? "🖼" : "📄"} ${name}`;
+        chip.title = `${name}（${p}）`;
         if (/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(rel)) {
-          const img = document.createElement("img");
-          img.alt = name;
-          img.title = `${name}（点击查看原图）`;
-          img.addEventListener("click", () => window.open(img.src, "_blank"));
-          row.appendChild(img);
-          readCfg().then((cfg) => {
-            img.src = `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/file?taskId=${activeTaskId}&p=${encodeURIComponent(rel)}&token=${encodeURIComponent(cfg.apiKey ?? "")}`;
+          chip.href = "javascript:void(0)";
+          chip.addEventListener("click", () => {
+            readCfg().then((cfg) =>
+              window.open(
+                `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/file?taskId=${activeTaskId}&p=${encodeURIComponent(rel)}&token=${encodeURIComponent(cfg.apiKey ?? "")}`,
+                "_blank",
+              ),
+            );
           });
         } else {
-          const chip = document.createElement("span");
-          chip.className = "fchip";
-          chip.textContent = `📄 ${name}`;
-          row.appendChild(chip);
+          chip.addEventListener("click", () => {
+            navigator.clipboard?.writeText(p).catch(() => {});
+            chip.title = `${name}（已复制路径）`;
+          });
         }
+        row.appendChild(chip);
       }
       el.appendChild(row);
     }
@@ -1813,8 +1820,9 @@ ${assetScripts}
     menuEl.hidden = false;
   }
   async function runSlash(body, desc) {
-    // /compact 等命令要等 DSH 跑完（如压缩需一轮模型总结，几十秒），先给反馈避免像没执行
+    // /compact 等命令要等 DSH 跑完（如压缩需一轮模型总结，几十秒），期间进执行态（按钮变停止）避免看起来「没反应、还能发消息」
     setStatus(`${desc}执行中`);
+    setRunning(true);
     try {
       const r = await api(`/task/${activeTaskId}/command`, {
         method: "POST",
@@ -1825,6 +1833,8 @@ ${assetScripts}
     } catch (e) {
       addStep(`${desc}失败：${e.message}`, "warn"); // 命令失败不致命，会话仍可继续
       setStatus(`${desc}失败：${e.message}`);
+    } finally {
+      setRunning(false); // 命令只在任务空闲时提交（执行中 relay 409），此处复位不会掩盖真实 running 态
     }
   }
   // 面板命令菜单：输入 / 弹出（模型跟随 DSH 设置，不做 /model 切换；其他命令仍可手输透传）

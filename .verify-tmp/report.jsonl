@@ -1,3 +1,1 @@
-{"page":"level","phase":"1","at":"2026-12-01T03:13:38.456Z","lines":["PASS T1 select 非 disabled","PASS T1 档位集合 L0-L4 无 L5 | dshonly,none,page,site,dsh","PASS T1 默认值=dsh(script L4) | got=dsh","PASS T2 选 L0 保存→覆盖层 | got=dshonly","PASS T3 改选 L2 保存→覆盖层跟随 | got=page","[info] [dsh-assistant] 面板版本 v0.7.90"]}
-{"page":"level","phase":"2","at":"2026-12-01T03:14:02.362Z","lines":["PASS T4 覆盖层 all 被封顶拉回 dsh | got=dsh","PASS T4 L5 选项未渲染","[info] [dsh-assistant] 面板版本 v0.7.90"]}
-{"page":"level","phase":"3","at":"2026-12-01T03:14:27.674Z","lines":["PASS T5 覆盖层 dshonly 优先于 script 默认 | got=dshonly","PASS T6 清除本机覆盖→键删除","[info] [dsh-assistant] 面板版本 v0.7.90"]}
+{"page":"ui96","at":"2026-12-01T09:06:00.270Z","lines":["PASS 左上角是 + 新增会话","PASS 会话列表已移出左侧","PASS 右侧顺序=会话列表,设置,最小化 | got=sessions,settings,collapse","PASS 抽屉内创建按钮已移除"]}
