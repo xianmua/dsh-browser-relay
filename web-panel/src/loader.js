@@ -216,7 +216,8 @@ export function mountPanel(init = {}) {
       /* 用户气泡内附件图形化：图片缩略图（点击看原图）+ 文件 chip，替代裸路径文本 */
       .step.me .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       .step.me .att-row img { max-width: 130px; max-height: 92px; border-radius: 6px; cursor: zoom-in; display: block; }
-      .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); }
+      .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); color: #9ecbff; cursor: pointer; }
+      .step.me .att-row .fchip:hover { background: rgba(255,255,255,.22); }
       .step.err {
         color: #c5221f; background: #fdf0ef; border-radius: 6px;
         padding: 4px 8px; margin: 2px 0; border-bottom: none;
