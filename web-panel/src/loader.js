@@ -301,6 +301,10 @@ export function mountPanel(init = {}) {
       .pending-bar .pb-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
       .pending-bar.collapsed .pb-list { display: none; }
       .pending-bar.collapsed .pb-arrow { transform: rotate(-90deg); }
+      /* 已选技能 tag：浅蓝标签置于输入框上方，发送时自动拼回 /技能名 + 说明 */
+      .skill-bar { padding: 2px 2px 0; }
+      .skill-bar .sktag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; font-size: 12px; background: #eef3ff; color: #2b5bd7; border: 1px solid #c6d8ff; border-radius: 6px; }
+      .skill-bar .sktag button { border: none; background: none; cursor: pointer; color: #2b5bd7; font-size: 11px; padding: 0 2px; line-height: 1; }
       .pending-chip {
         display: flex; align-items: center; gap: 6px; width: 100%;
         font-size: 12px; color: #555; background: #f5f6f8;
@@ -414,6 +418,7 @@ export function mountPanel(init = {}) {
       <div class="input-row">
         <div class="input-shell">
           <div class="pending-bar" hidden><button class="pb-head" type="button" title="折叠/展开待发送列表"><span class="pb-arrow">▾</span><span>待发送</span><span class="pb-count"></span></button><div class="pb-list"></div></div>
+          <div class="skill-bar" hidden></div>
           <textarea rows="1" placeholder="发送消息，可通过 shift + enter 换行，输入 / 唤起命令（「记住：xxx」沉淀经验）"></textarea>
           <div class="input-actions">
             <button class="attach-btn" type="button" title="上传附件">
@@ -613,6 +618,34 @@ export function mountPanel(init = {}) {
     renderPending();
     autoFlush = true;
     setTimeout(() => run().catch(() => {}).finally(() => { autoFlush = false; }), 400); // 等终态 UI 收敛后再补发，避免与前一轮收尾渲染抢帧
+  }
+
+  // ---------- 已选技能 tag：点选/输入光杆技能名后挂在输入框上方，发送时拼回 /技能名 + 说明 ----------
+  let pendingSkill = "";
+  const skillBar = $(".skill-bar");
+  function setSkillTag(name) {
+    pendingSkill = name;
+    const tag = document.createElement("span");
+    tag.className = "sktag";
+    const txt = document.createElement("span");
+    txt.textContent = `/${name}`;
+    const del = document.createElement("button");
+    del.textContent = "✕";
+    del.title = "移除该技能";
+    del.addEventListener("click", () => {
+      pendingSkill = "";
+      skillBar.hidden = true;
+      skillBar.replaceChildren();
+    });
+    tag.append(txt, del);
+    skillBar.replaceChildren(tag);
+    skillBar.hidden = false;
+    inputEl.focus();
+  }
+  function clearSkillTag() {
+    pendingSkill = "";
+    skillBar.hidden = true;
+    skillBar.replaceChildren();
   }
 
   function setStatus(text) {
@@ -1865,7 +1898,6 @@ ${assetScripts}
     };
     const items = [
       { head: "命令" },
-      { label: "计划模式（进入或退出）", sub: "/plan", onClick: () => runCmd("/plan") },
       { label: "压缩上下文", sub: "/compact", onClick: () => runCmd("/compact") },
     ];
     ensureSkills().then((skills) => {
@@ -1882,12 +1914,10 @@ ${assetScripts}
           return {
             label: s.name,
             sub: desc.slice(0, 15) + (desc.length > 15 ? "…" : ""),
-            // 技能只回填输入框不立即发送：用户补一句话说明再手动发（/plan、/compact 等命令仍即时执行）
+            // 技能选中 → 挂 tag 不发送：用户补任务说明后手动发，发送时拼回 /技能名 + 说明
             onClick: () => {
-              inputEl.value = `/${s.name} `;
-              autoGrow();
-              inputEl.focus();
-              setStatus(`已填入技能「${s.name}」，补充说明后手动发送`);
+              setSkillTag(s.name);
+              setStatus(`已选技能「${s.name}」，补充任务说明后发送`);
             },
           };
         }),
@@ -2058,6 +2088,7 @@ ${assetScripts}
     pollGen++; // 旧轮询循环检测到代际变化自行退出
     resetTask();
     clearAttach(); // 清掉未发送的粘贴附件（blob 预览一并释放）
+    clearSkillTag(); // 清掉已选技能 tag（新会话不继承）
     activeSessionId = ""; // 新会话：会话级配置一并回落全局
     setSessPrompt("");
     setSessFx("");
@@ -2186,7 +2217,10 @@ ${assetScripts}
   async function run() {
     let task = inputEl.value.trim();
     if (!task && attach.length) task = "请查看附件内容并处理"; // 纯附件发送：给 agent 一句指令
-    if (!task) return;
+    if (!task) {
+      if (pendingSkill) setStatus("已选技能，请补充任务说明后发送");
+      return;
+    }
     // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发；斜杠命令除外——
     // 入队会把 /compact 等当续聊文本补发（DSH 不识别），必须在下方命令路由立即执行（执行中 relay 会 409 明确提示）
     if (!/^\//.test(task) && !autoFlush && !stopBtn.hidden && chatMode && activeTaskId) {
@@ -2216,8 +2250,13 @@ ${assetScripts}
       }
       return;
     }
-    // 斜杠输入：/ 弹命令菜单；/技能名 命中目录 → 落到下方按普通文本提交（DSH 手势识别展开技能）；
-    // 其余整行透传给 DSH 命令注册表（/plan、/plan off、/compact、/permission…）
+    // 已选技能 tag：发送时拼回 /技能名 + 说明（走技能+说明 → 普通文本链路）
+    if (pendingSkill && !/^\//.test(task)) {
+      task = `/${pendingSkill} ${task}`.trim();
+      clearSkillTag();
+    }
+    // 斜杠输入：/ 弹命令菜单；光杆 /技能名 → 挂成 tag 等补说明；
+    // /技能名 + 说明 → 按普通文本提交（DSH 手势识别展开技能）；其余整行透传 DSH 命令注册表（/compact、/permission…）
     if (/^\//.test(task)) {
       if (/^\/$/.test(task)) {
         showCommandMenu();
@@ -2230,17 +2269,18 @@ ${assetScripts}
       const body = task.replace(/^\//, "").trim();
       const name = body.split(/\s+/)[0];
       const rest = body.slice(name.length).trim();
-      // 仅拦「光杆 /技能名」：回填输入框等用户补说明；技能名后已带文字说明则视为补齐，直接按普通文本发送
-      if (!rest && (await ensureSkills()).some((s) => s.name === name)) {
-        inputEl.value = `/${name} `;
-        autoGrow();
-        inputEl.focus();
-        setStatus(`已填入技能「${name}」，补充说明后手动发送`);
+      const hit = (await ensureSkills()).some((s) => s.name === name);
+      if (hit && !rest) {
+        setSkillTag(name);
+        setStatus(`已选技能「${name}」，补充任务说明后发送`);
         return;
       }
-      addUserBubble(task);
-      runSlash({ action: task.replace(/^\//, "") }, "命令");
-      return;
+      if (!hit) {
+        addUserBubble(task);
+        runSlash({ action: body }, "命令");
+        return;
+      }
+      // 技能名 + 说明：落到下方按普通文本提交
     }
     if (activeTaskId && !chatMode) {
       // 旧任务回合未结束也可直接发起新任务：先自动停掉旧回合（会话保留），后续走新任务分支
