@@ -172,12 +172,12 @@ export function mountPanel(init = {}) {
       .sessbox .sback:hover { color: #333; background: #f0f0f0; }
       .sessbox .slist { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px; }
       .sessbox .empty { padding: 24px 10px; color: #999; font-size: 12px; text-align: center; }
-      .srow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid #f5f5f5; cursor: pointer; font-size: 12px; border-radius: 4px; }
+      .srow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid #f5f5f5; cursor: pointer; font-size: 12px; border-radius: 4px; }
       .srow:hover { background: #f0f6ff; }
-      .srow .s-title { color: #333; flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .srow .s-id { color: #999; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .srow .s-time { color: #666; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-      .srow .s-del { border: none; background: none; cursor: pointer; color: #bbb; font-size: 13px; padding: 2px 4px; line-height: 1; border-radius: 4px; flex-shrink: 0; }
+      .srow .s-title { color: #333; width: 96px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .srow .s-id { color: #999; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .srow .s-time { color: #666; flex-shrink: 0; width: 118px; font-variant-numeric: tabular-nums; }
+      .srow .s-del { border: none; background: none; cursor: pointer; color: #bbb; font-size: 13px; padding: 2px 4px; line-height: 1; border-radius: 4px; flex-shrink: 0; width: 22px; text-align: center; }
       .srow .s-del:hover { color: #c5221f; background: #fdecea; }
       .shead .s-new { margin-left: auto; border: 1px solid #d9d9d9; background: #fff; color: #444; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer; }
       .shead .s-new:hover { color: #1a73e8; border-color: #1a73e8; }
