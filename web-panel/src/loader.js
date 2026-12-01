@@ -2504,9 +2504,7 @@ ${assetScripts}
       <select class="s-fx"><option value="">未设置（回落全局）</option><option value="1">开（模拟光标 + 操作特效）</option><option value="0">关（静默执行）</option></select>
       <label>本会话 prompt（随会话保存切换，与页面全局 prompt 拼接后随任务下发）</label><textarea class="s-prompt" placeholder="当前会话的专属要求，如输出格式、固定流程">${esc(sessPrompt)}</textarea>
       ${
-        isExt
-          ? `<div class="row2"><button class="save">保存</button><button class="clear">清除本机覆盖</button></div>`
-          : `<div class="diag">页面版配置由 script 标签 data-* 固定，修改需更新引入处标签</div>`
+        `<div class="row2"><button class="save">保存</button><button class="clear">清除本机覆盖</button></div>`
       }
       <div class="diag">面板 v${esc(PANEL_VERSION)} · 渲染核心${
         coreApi ? "已加载（DSH 管线）" : corePromise ? "加载中…" : "未加载（降级 marked 轻量渲染）"
@@ -2532,8 +2530,7 @@ ${assetScripts}
     });
     setboxEl.style.width = panel.getBoundingClientRect().width + "px"; // 宽度对齐面板（同会话抽屉）
     setboxEl.classList.add("show"); // 右侧抽屉滑入
-    if (!isExt) return; // 页面版只读展示，无保存/清除
-    // 保存即写配置覆盖（扩展=chrome.storage，readCfg 每次请求现读，下个任务即生效）；留空 = 移除该项覆盖
+    // 保存即写配置覆盖（扩展=chrome.storage / 页面=localStorage，readCfg 每次请求现读，下个任务即生效）；留空 = 移除该项覆盖
     setboxEl.querySelector(".save").addEventListener("click", async () => {
       const v = (sel) => setboxEl.querySelector(sel).value.trim();
       await cfgSave({

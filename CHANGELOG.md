@@ -4,7 +4,8 @@
 
 ## 版本 0.7.90 变更摘要
 
-- **修复 0.7.89 页面版等级选择不生效**：页面版 cfgSave/cfgClear/cfgOverrides 原为空操作（script 标签即唯一配置源的旧设计），现补上 localStorage 本机覆盖层（键 dsh-assistant-page-cfg，与扩展 chrome.storage 同一组字段语义），设置抽屉改等级/接入地址/口令/工作空间/自定义提示词均可保存与清除，aiLevel 页面版仍封顶 L4
+- **修复方式二（页面免装接入）等级选择全链路不生效（0.7.89 遗留三处）**：①env.js 页面版 cfgSave/cfgClear/cfgOverrides 原为空操作，补上 localStorage 本机覆盖层（键 dsh-assistant-page-cfg，字段语义与扩展 chrome.storage 一致）；②loader 设置抽屉页面版在绑定保存/清除前提前 return，移除该分支；③页面版模板原渲染「配置由 script 标签固定」提示、无保存/清除按钮，改为与扩展版同款 row2 按钮
+- 设置抽屉（页面版）现可改智能等级 L0-L4 并保存生效（Relay 地址/Token/工作区三项仍随 script 标签锁定）；无头 Chrome 端到端 9 项断言全过：下拉可编辑、L0-L4 无 L5、选择写覆盖层、改选跟随、覆盖层封顶拉回（all→dsh）、覆盖优先于 script 默认、清除回落
 
 ## 版本 0.7.89 变更摘要
 

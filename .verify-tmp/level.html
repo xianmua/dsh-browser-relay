@@ -9,21 +9,38 @@
 // phase 预置：2=覆盖层 all（验封顶拉回） 3=覆盖层 dshonly（验覆盖优先+清除回落）
 const phase = new URLSearchParams(location.search).get("phase") || "1";
 document.getElementById("ph").textContent = phase;
+// console/异常钩子必须先于面板 script 注册，否则面板启动期报错抓不到
+const logs = [];
+for (const m of ["log", "warn", "error", "info"]) {
+  const orig = console[m].bind(console);
+  console[m] = (...a) => {
+    logs.push(`[${m}] ` + a.map((x) => (x instanceof Error ? x.stack : typeof x === "object" ? JSON.stringify(x)?.slice(0, 300) : String(x))).join(" "));
+    orig(...a);
+  };
+}
+addEventListener("error", (e) => logs.push("[window.error] " + e.message + " @" + (e.filename || "") + ":" + e.lineno));
+window.__panelErr = "";
 if (phase === "2") localStorage.setItem("dsh-assistant-page-cfg", JSON.stringify({ aiLevel: "all" }));
 if (phase === "3") localStorage.setItem("dsh-assistant-page-cfg", JSON.stringify({ aiLevel: "dshonly" }));
 </script>
 <script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916" data-ai-level="L4"></script>
 <script>
 const R = [];
+// 面板挂在 #dsh-ai-host 的 shadow DOM 里，页面级 querySelector 查不到，统一走穿透
+const $s = (sel) => document.getElementById("dsh-ai-host")?.shadowRoot?.querySelector(sel) ?? null;
 const ok = (name, cond, extra = "") => R.push(`${cond ? "PASS" : "FAIL"} ${name}${extra ? " | " + extra : ""}`);
 const done = () => {
   document.getElementById("out").textContent = R.join("\n");
   document.getElementById("verdict").textContent = R.some((l) => l.startsWith("FAIL")) ? "FAIL" : "PASS";
+  // 结果 POST 给 host 落盘（dump-dom 会被面板长轮询卡住，不走该通道）
+  fetch("/report", { method: "POST", body: JSON.stringify({ page: "level", phase, at: new Date().toISOString(), lines: [...R, ...logs.slice(-15)] }) }).catch(() => {});
 };
 const waitSel = async () => {
   for (let i = 0; i < 80; i++) {
-    const el = document.querySelector(".s-scope");
+    const el = $s(".s-scope");
     if (el) return el;
+    const btn = $s(".settings"); // 设置抽屉内容是点击时才填充的，先点开
+    if (btn && !$s(".setbox.show")) btn.click();
     await new Promise((r) => setTimeout(r, 100));
   }
   return null;
@@ -32,7 +49,14 @@ const override = () => { try { return JSON.parse(localStorage.getItem("dsh-assis
 
 (async () => {
   const sel = await waitSel();
-  if (!sel) { ok("select 出现", false, "8s 内未渲染 .s-scope"); done(); return; }
+  if (!sel) {
+    const host = document.getElementById("dsh-ai-host");
+    const sr = host?.shadowRoot;
+    ok("select 出现", false, `host=${!!host} shadowRoot=${!!sr} children=${sr ? sr.children.length : "-"}`);
+    if (sr) logs.push("[shadow children] " + [...sr.children].map((c) => c.tagName + "." + (c.className || "")).join(" | ").slice(0, 400));
+    done();
+    return;
+  }
 
   if (phase === "1") {
     ok("T1 select 非 disabled", sel.disabled === false);
@@ -40,11 +64,11 @@ const override = () => { try { return JSON.parse(localStorage.getItem("dsh-assis
     ok("T1 档位集合 L0-L4 无 L5", JSON.stringify(vals) === JSON.stringify(["dshonly", "none", "page", "site", "dsh"]), vals.join(","));
     ok("T1 默认值=dsh(script L4)", sel.value === "dsh", "got=" + sel.value);
     sel.value = "dshonly";
-    document.querySelector(".save").click();
+    $s(".save").click();
     await new Promise((r) => setTimeout(r, 300));
     ok("T2 选 L0 保存→覆盖层", override().aiLevel === "dshonly", "got=" + override().aiLevel);
     sel.value = "page";
-    document.querySelector(".save").click();
+    $s(".save").click();
     await new Promise((r) => setTimeout(r, 300));
     ok("T3 改选 L2 保存→覆盖层跟随", override().aiLevel === "page", "got=" + override().aiLevel);
   } else if (phase === "2") {
@@ -52,7 +76,7 @@ const override = () => { try { return JSON.parse(localStorage.getItem("dsh-assis
     ok("T4 L5 选项未渲染", ![...sel.options].some((o) => o.value === "all"));
   } else if (phase === "3") {
     ok("T5 覆盖层 dshonly 优先于 script 默认", sel.value === "dshonly", "got=" + sel.value);
-    document.querySelector(".clear").click();
+    $s(".clear").click();
     await new Promise((r) => setTimeout(r, 300));
     ok("T6 清除本机覆盖→键删除", localStorage.getItem("dsh-assistant-page-cfg") === null);
   }

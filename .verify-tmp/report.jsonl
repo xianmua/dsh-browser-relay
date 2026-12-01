@@ -1,6 +1,3 @@
-{"t":"-","stage":"ping"}
-{"stage":"ready","panel":true,"t":"2026-12-01T02:13:53.292Z"}
-{"stage":"t1","mdAt":7010,"doneAt":7010,"gap":0,"status":"已完成，可继续输入","hasReviewLine":false,"t":"2026-12-01T02:14:00.302Z"}
-{"stage":"t2-done","mdAt":6508,"doneAt":6508,"gap":0,"status":"已完成，可继续输入","hasReviewLine":true,"t":"2026-12-01T02:14:06.811Z"}
-{"stage":"t2-review","seen":false,"newMd":false,"finalStatus":"对话中（可继续输入）","owner":"张三","memo":"验证测试0783","allTextsTail":["执行：browser_batch {\"steps\":[{\"tool\":\"browser_input\",\"args\":{\"index\":1,\"text\":\"张三\"}},{\"tool\":\"browser_input\",\"args\":{\"i","回复：已完成","自动复核转后台：结果已出，正在逐项核对（有遗漏会自动补齐）","执行：browser_get_state","已完成：负责人已填写为「张三」，备注已填写为「验证测试0783」。6.3s","无法完成自动复核：页面任务已结束（浏览器扩展会话已关闭），browser_get_state 返回「页面任务已结束（chat），无法继续操作页面」，因此无法重新读取页面核对字段状态。\n此前操作结果：负责人「张三」与备注「验证测试0783」已通过 browser_batch 填写成功（批量 2 步全部完成），但本次未能二次校验页面状态，需你打开页面确认后告知，或重新发起任务我再核对。"],"t":"2026-12-01T02:16:06.878Z"}
-{"stage":"final","allOk":true,"t":"2026-12-01T02:16:06.878Z"}
+{"page":"level","phase":"1","at":"2026-12-01T03:13:38.456Z","lines":["PASS T1 select 非 disabled","PASS T1 档位集合 L0-L4 无 L5 | dshonly,none,page,site,dsh","PASS T1 默认值=dsh(script L4) | got=dsh","PASS T2 选 L0 保存→覆盖层 | got=dshonly","PASS T3 改选 L2 保存→覆盖层跟随 | got=page","[info] [dsh-assistant] 面板版本 v0.7.90"]}
+{"page":"level","phase":"2","at":"2026-12-01T03:14:02.362Z","lines":["PASS T4 覆盖层 all 被封顶拉回 dsh | got=dsh","PASS T4 L5 选项未渲染","[info] [dsh-assistant] 面板版本 v0.7.90"]}
+{"page":"level","phase":"3","at":"2026-12-01T03:14:27.674Z","lines":["PASS T5 覆盖层 dshonly 优先于 script 默认 | got=dshonly","PASS T6 清除本机覆盖→键删除","[info] [dsh-assistant] 面板版本 v0.7.90"]}
