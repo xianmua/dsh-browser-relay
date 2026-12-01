@@ -1218,6 +1218,7 @@ ${assetScripts}
     const cfg = await readCfg();
     relayBase = cfg.baseURL; // GenUI iframe runtime 地址引用；页面版 core 加载 URL 也基于此
     void loadCore(); // 预取渲染核心（不阻塞；失败静默降级 marked）
+    void mergeRemoteSessions(); // 启动即拉取 relay 会话登记簿，合并他机/他浏览器的会话入口（0.8.12）
     const r = await fetch(`${cfg.baseURL}${path}`, {
       ...opts,
       headers: {
@@ -1939,6 +1940,45 @@ ${assetScripts}
     const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
     list.unshift(entry);
     localStorage.setItem(SESS_KEY, JSON.stringify(list.slice(0, SESS_CAP)));
+    syncSessions(); // 上报 relay 登记簿，跨浏览器/跨机器共享会话入口（0.8.12）
+  }
+  // ---------- 会话登记簿同步：relay 侧持久化，localStorage 仅作本机缓存 ----------
+  let sessSyncTimer = 0;
+  let sessSyncDels = []; // 待同步的删除 id（跨机删除最终一致：他机离线期间的旧列表下次合并可能复活，可接受）
+  function syncSessions() {
+    clearTimeout(sessSyncTimer);
+    sessSyncTimer = setTimeout(() => {
+      const dels = sessSyncDels;
+      sessSyncDels = [];
+      api("/sessions-registry", {
+        method: "POST",
+        body: JSON.stringify({ sessions: loadSessionList(), dels }),
+      }).catch(() => {}); // 旧 relay 无此端点/代理模式失败 → 静默留在本机
+    }, 400);
+  }
+  async function mergeRemoteSessions() {
+    try {
+      const d = await api("/sessions-registry");
+      if (!Array.isArray(d?.sessions)) return;
+      const byId = new Map(loadSessionList().map((s) => [s.sessionId, s]));
+      let changed = false;
+      for (const r of d.sessions) {
+        if (!r?.sessionId) continue;
+        const cur = byId.get(r.sessionId);
+        if (!cur || (r.ts ?? 0) > (cur.ts ?? 0)) {
+          byId.set(r.sessionId, r);
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      const merged = [...byId.values()]
+        .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+        .slice(0, SESS_CAP);
+      localStorage.setItem(SESS_KEY, JSON.stringify(merged));
+      renderSessions(); // 抽屉开着就即时刷新；关闭态重绘无害
+    } catch {
+      /* 拉 取失败静默：本机缓存兜底 */
+    }
   }
   function fmtTime(ts) {
     const d = new Date(ts);
@@ -1980,6 +2020,8 @@ ${assetScripts}
         e.stopPropagation(); // 不触发行的切换/回放
         const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
         localStorage.setItem(SESS_KEY, JSON.stringify(list));
+        sessSyncDels.push(entry.sessionId);
+        syncSessions(); // 删除也要跨端生效（0.8.12）
         renderSessions(); // 重渲染列表（抽屉保持打开，含空态提示）
       });
       row.append(title, id, time, del);
