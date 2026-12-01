@@ -2073,6 +2073,16 @@ ${assetScripts}
       pollLoop(d.taskId, d.seq); // 从历史末尾续接轮询，不重不漏
     } catch (e) {
       hideSessions(); // 失败也要滑回，让错误信息可见
+      // 死条目自清：DSH 重启/清理后旧 sessionId 回放 404，自动从列表（含登记簿）移除，避免反复点开空白（0.8.13）
+      if (/会话不存在|已被 ?DSH 清理/.test(String(e?.message))) {
+        const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
+        localStorage.setItem(SESS_KEY, JSON.stringify(list));
+        sessSyncDels.push(entry.sessionId);
+        syncSessions();
+        renderSessions();
+        setStatus("该会话已被 DSH 清理，已从会话列表移除");
+        return;
+      }
       halt(e);
     }
   }
