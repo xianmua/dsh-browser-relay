@@ -777,6 +777,8 @@ ${assetScripts}
     if (md) {
       // 回合内上一个平铺 md 挪进归档：新结果一到，旧结果归入过程折叠条，一回合只留最后结果平铺（对齐 DSH web）
       if (turnMdEl?.isConnected) {
+        turnMdEl.nextElementSibling?.classList.contains("act-bar") &&
+          turnMdEl.nextElementSibling.remove(); // 中间结果的复制/用时条随归档作废，留在原地会成为孤儿错位到下条回复上方
         ensureLiveProc();
         procArchive.appendChild(turnMdEl);
       }
@@ -1091,7 +1093,8 @@ ${assetScripts}
   }
   // 挂到最后一条 md 回复下方；已有操作条不重复挂（面板刷新重放事件时也只挂一次）
   function attachActionBar(taskId, usage) {
-    const mds = stepsEl.querySelectorAll(".step.md");
+    // 仅挂平铺区最后一条 md（排除已归档进折叠条的中间结果，防止复制条挂进/挂到折叠条附近）
+    const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
     const target = mds[mds.length - 1];
     if (!target || target.querySelector(".act-bar")) return;
     const text = target.textContent; // 挂条前取纯文本供复制
