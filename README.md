@@ -46,6 +46,7 @@ dsh web
 ```
 
 - 属性优先级：设置面板本机覆盖 > `data-*` 注入 > 默认值；`data-workspace` 可省（留空则会话不分组）；`data-ai-level` 可省（智能等级 L0-L5 或 dshonly/none/page/site/dsh/all，默认 L4）
+- 智能等级不锁死：`data-ai-level` 仅作接入默认值，用户可在面板设置中自行选择 L0-L4（页面版不含 L5，仅扩展版提供）；改动即时保存本机覆盖，下个任务起生效
 - `data-workspace` 支持传 JSON「路由 → 工作空间」映射，业务系统多模块各挂各的工作空间（发起任务那一刻按当前路由命中，SPA 路由切换后下次发送自动取新路由）：
 
 ```html
