@@ -2,6 +2,10 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.8.10 变更摘要（2026-12-01）
+
+1. 诊断增强：relay-ev-trace.log 探针行新增 busy= 字段（turnBoundary 投影忙碌态：true/false/null），服务器状态分裂一眼定位——busy=null 说明该 DSH 版本无此投影（回退启发式），busy=true 仍收敛说明判定链路有洞。
+
 ## 版本 0.8.9 变更摘要（2026-12-01）
 
 1. 状态判定根治：接入 DSH agent-loop 注册的 turnBoundary 投影（sessionProjections.stateOf(session,"turnBoundary")）——openTurnStartSeq 非空=回合未闭合、lastStepBoundary.kind==="start"=有工具/步骤正在执行。圈定兜底与静默兜底（replyLanded/allSilent 两档）全部先查该忙碌态，busy 时不再收敛，深度搜索等长原生工具期间面板不再熄火。
