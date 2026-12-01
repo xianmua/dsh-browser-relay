@@ -179,8 +179,9 @@ export function mountPanel(init = {}) {
       .srow .s-time { color: #666; flex-shrink: 0; width: 118px; font-variant-numeric: tabular-nums; }
       .srow .s-del { border: none; background: none; cursor: pointer; color: #bbb; font-size: 13px; padding: 2px 4px; line-height: 1; border-radius: 4px; flex-shrink: 0; width: 22px; text-align: center; }
       .srow .s-del:hover { color: #c5221f; background: #fdecea; }
-      .shead .s-new { margin-left: auto; border: 1px solid #d9d9d9; background: #fff; color: #444; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer; }
-      .shead .s-new:hover { color: #1a73e8; border-color: #1a73e8; }
+      .newchat { border: none; background: none; cursor: pointer; color: #666; padding: 4px; border-radius: 6px; line-height: 0; margin-right: 2px; }
+      .newchat:hover { color: #333; background: #f0f0f0; }
+      .newchat svg { width: 15px; height: 15px; }
       .step.md code { background: #f6f8fa; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
       .step.md pre code { background: none; padding: 0; }
       /* hljs token 配色（github light，匹配浅色代码底） */
@@ -374,12 +375,15 @@ export function mountPanel(init = {}) {
       <div class="grip" title="拖拽调整大小"></div>
       <div class="header">
         <span class="hleft">
-          <button class="sessions" title="会话列表">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          <button class="newchat" title="新增会话">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <span class="title">页面 AI 助手</span>
         </span>
         <span>
+          <button class="sessions" title="会话列表">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
           <button class="settings" title="设置（Relay 地址 / Token / 工作区 / 智能等级 / 自定义 prompt）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
@@ -398,7 +402,7 @@ export function mountPanel(init = {}) {
       </div>
       <div class="menu" hidden></div>
       <div class="sessbox">
-        <div class="shead"><button class="sback" title="返回">‹</button><span>会话列表</span><button class="s-new" title="创建新会话（断开当前任务，下一条输入将新建任务）">创建会话</button></div>
+        <div class="shead"><button class="sback" title="返回">‹</button><span>会话列表</span></div>
         <div class="slist"></div>
       </div>
       <div class="attach-bar" hidden></div>
@@ -1997,10 +2001,7 @@ ${assetScripts}
     }
   }
   $(".sessions").addEventListener("click", toggleSessions);
-  $(".s-new").addEventListener("click", () => {
-    hideSessions(); // 收起抽屉
-    newChat(); // 创建新会话（断开当前任务，下一条输入新建任务）
-  });
+  $(".newchat").addEventListener("click", newChat); // 头部「+」：新增会话（断开当前任务，下一条输入新建）
   sessboxEl.querySelector(".sback").addEventListener("click", hideSessions);
 
   // 抽屉吸顶位置上下拖动（会话/设置共用同一停靠位与记忆）：按住标题栏改 top（0 ~ 视口高-60）
