@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh">
+<head><meta charset="utf-8" /><title>0.7.75 真实 relay 端到端实测</title></head>
+<body>
+<h2>0.7.75 真实 relay 端到端实测</h2>
+<div id="verdict">PENDING</div>
+<pre id="clog"></pre>
+<script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916"></script>
+<script>
+window.__clogs = [];
+for (const m of ["log", "warn", "error", "info"]) {
+  const orig = console[m].bind(console);
+  console[m] = (...a) => {
+    try {
+      window.__clogs.push(`[${m}] ` + a.map((x) => (x instanceof Error ? x.stack : typeof x === "object" ? JSON.stringify(x) : String(x))).join(" "));
+      if (window.__clogs.length > 60) window.__clogs.shift();
+      document.getElementById("clog").textContent = window.__clogs.join("\n");
+    } catch {}
+    orig(...a);
+  };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function SR() {
+  const h = document.getElementById("dsh-ai-host");
+  return h ? h.shadowRoot : null;
+}
+function q(sel) {
+  const r = SR();
+  return r ? r.querySelector(sel) : null;
+}
+function statusText() {
+  const el = q(".status-line");
+  return el ? el.textContent : "";
+}
+function flatMds() {
+  const steps = q(".steps");
+  return steps ? [...steps.children].filter((e) => e.classList.contains("step") && e.classList.contains("md")) : [];
+}
+function bars() {
+  return [...document.getElementById("dsh-ai-host").shadowRoot.querySelectorAll(".act-bar")];
+}
+async function send(text) {
+  for (let i = 0; i < 60 && !q(".input-row textarea"); i++) await wait(200);
+  const ta = q(".input-row textarea");
+  const btn = q(".btn.run");
+  ta.value = text;
+  btn.click();
+  return Date.now();
+}
+// 等回合收敛：新 md 出现且 run 按钮恢复可见；返回 {mdAt, doneAt, statusAtDone, flatMd, barCount}
+async function waitDone(mark, prevMdCount, t0) {
+  let mdAt = -1;
+  while (Date.now() - t0 < 150000) {
+    const mds = flatMds();
+    const lastMd = mds[mds.length - 1];
+    if (mds.length > prevMdCount && mdAt < 0) mdAt = Date.now() - t0;
+    const runBtn = q(".btn.run");
+    const stopped = runBtn && !runBtn.hidden;
+    if (mds.length > prevMdCount && lastMd && lastMd.textContent.includes(mark) && stopped) {
+      return {
+        mdAt,
+        doneAt: Date.now() - t0,
+        gapMdToDone: mdAt >= 0 ? Date.now() - t0 - mdAt : -1,
+        statusAtDone: statusText(),
+        flatMdCount: mds.length,
+        flatMdTail: lastMd.textContent.slice(0, 100),
+        barCount: bars().length,
+        lastMdHasBar: !!lastMd.querySelector(".act-bar"),
+      };
+    }
+    await wait(250);
+  }
+  return { timeout: true, mdAt, statusNow: statusText(), stopHidden: q(".btn.stop")?.hidden };
+}
+async function main() {
+  const R = {};
+  // ── 阶段1：新任务，纯回复（验证回答完收敛速度 + 完成标识 act-bar）──
+  let t0 = await send("请直接只回复一句话：验证甲完成。不要操作页面，不要调用任何工具。");
+  R.t1 = await waitDone("验证甲完成", 0, t0);
+  document.title = "T1";
+  // ── 阶段2：同会话续聊（chat 模式 /task/:id/message）──
+  t0 = await send("请直接只回复一句话：验证乙完成。不要操作页面，不要调用任何工具。");
+  R.t2 = await waitDone("验证乙完成", R.t1.flatMdCount ?? 1, t0);
+  document.title = "T2";
+  // ── 阶段3：切换历史会话再续聊 ──
+  q(".sessions").click(); // 打开会话抽屉
+  await wait(400);
+  const row = SR().querySelector(".srow");
+  R.srowFound = !!row;
+  if (row) {
+    row.click(); // 切回该会话（历史回放）
+    let switched = false;
+    for (let i = 0; i < 100 && !switched; i++) {
+      const steps = q(".steps");
+      switched = !!steps && [...steps.children].some((e) => e.textContent.includes("已切换到会话"));
+      await wait(250);
+    }
+    R.switched = switched;
+    await wait(800); // 回放渲染余量
+    const before = flatMds().length;
+    R.replayFlatMd = before;
+    R.replayProcBoxes = SR().querySelectorAll(".steps > .proc-box").length;
+    t0 = await send("请直接只回复一句话：验证丙完成。不要操作页面，不要调用任何工具。");
+    R.t3 = await waitDone("验证丙完成", before, t0);
+  }
+  R.console = window.__clogs;
+  R.allOk = [R.t1, R.t2, R.t3].every((x) => x && !x.timeout && x.doneAt < 60000);
+  document.getElementById("verdict").textContent = JSON.stringify(R, null, 1);
+  document.title = "V-" + (R.allOk ? "PASS" : "FAIL");
+}
+main().catch((e) => {
+  document.getElementById("verdict").textContent = "DRIVER-ERR " + (e && e.stack);
+  document.title = "V-FAIL";
+});
+</script>
+</body>
+</html>
