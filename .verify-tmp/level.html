@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh">
+<head><meta charset="utf-8" /><title>0.7.90 页面版等级选择验证</title></head>
+<body>
+<h2>0.7.90 页面版等级选择验证 phase=<span id=ph>?</span></h2>
+<div id="verdict">PENDING</div>
+<pre id="out"></pre>
+<script>
+// phase 预置：2=覆盖层 all（验封顶拉回） 3=覆盖层 dshonly（验覆盖优先+清除回落）
+const phase = new URLSearchParams(location.search).get("phase") || "1";
+document.getElementById("ph").textContent = phase;
+if (phase === "2") localStorage.setItem("dsh-assistant-page-cfg", JSON.stringify({ aiLevel: "all" }));
+if (phase === "3") localStorage.setItem("dsh-assistant-page-cfg", JSON.stringify({ aiLevel: "dshonly" }));
+</script>
+<script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916" data-ai-level="L4"></script>
+<script>
+const R = [];
+const ok = (name, cond, extra = "") => R.push(`${cond ? "PASS" : "FAIL"} ${name}${extra ? " | " + extra : ""}`);
+const done = () => {
+  document.getElementById("out").textContent = R.join("\n");
+  document.getElementById("verdict").textContent = R.some((l) => l.startsWith("FAIL")) ? "FAIL" : "PASS";
+};
+const waitSel = async () => {
+  for (let i = 0; i < 80; i++) {
+    const el = document.querySelector(".s-scope");
+    if (el) return el;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+};
+const override = () => { try { return JSON.parse(localStorage.getItem("dsh-assistant-page-cfg") || "{}"); } catch { return {}; } };
+
+(async () => {
+  const sel = await waitSel();
+  if (!sel) { ok("select 出现", false, "8s 内未渲染 .s-scope"); done(); return; }
+
+  if (phase === "1") {
+    ok("T1 select 非 disabled", sel.disabled === false);
+    const vals = [...sel.options].map((o) => o.value);
+    ok("T1 档位集合 L0-L4 无 L5", JSON.stringify(vals) === JSON.stringify(["dshonly", "none", "page", "site", "dsh"]), vals.join(","));
+    ok("T1 默认值=dsh(script L4)", sel.value === "dsh", "got=" + sel.value);
+    sel.value = "dshonly";
+    document.querySelector(".save").click();
+    await new Promise((r) => setTimeout(r, 300));
+    ok("T2 选 L0 保存→覆盖层", override().aiLevel === "dshonly", "got=" + override().aiLevel);
+    sel.value = "page";
+    document.querySelector(".save").click();
+    await new Promise((r) => setTimeout(r, 300));
+    ok("T3 改选 L2 保存→覆盖层跟随", override().aiLevel === "page", "got=" + override().aiLevel);
+  } else if (phase === "2") {
+    ok("T4 覆盖层 all 被封顶拉回 dsh", sel.value === "dsh", "got=" + sel.value);
+    ok("T4 L5 选项未渲染", ![...sel.options].some((o) => o.value === "all"));
+  } else if (phase === "3") {
+    ok("T5 覆盖层 dshonly 优先于 script 默认", sel.value === "dshonly", "got=" + sel.value);
+    document.querySelector(".clear").click();
+    await new Promise((r) => setTimeout(r, 300));
+    ok("T6 清除本机覆盖→键删除", localStorage.getItem("dsh-assistant-page-cfg") === null);
+  }
+  done();
+})();
+</script>
+</body>
+</html>
