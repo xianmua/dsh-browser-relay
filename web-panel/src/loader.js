@@ -1844,15 +1844,15 @@ ${assetScripts}
   }
   // 面板命令菜单：输入 / 弹出（模型跟随 DSH 设置，不做 /model 切换；其他命令仍可手输透传）
   // 技能目录来自 DSH sessionSkillCatalog（按任务缓存）；调用 = 把 /技能名 作为回合文本提交（DSH 手势识别展开）
-  let skillCache = null; // { taskId, list: [{name, description}] }
+  let skillCache = null; // { taskId, list: [{name, description}] }，taskId=0 表示无任务（relay 用探测会话查）
   async function ensureSkills() {
-    if (!activeTaskId) return [];
-    if (skillCache?.taskId === activeTaskId) return skillCache.list;
+    const key = activeTaskId || 0;
+    if (skillCache?.taskId === key) return skillCache.list;
     try {
-      const d = await api(`/skills?taskId=${activeTaskId}`);
-      skillCache = { taskId: activeTaskId, list: d.skills ?? [] };
+      const d = await api(key ? `/skills?taskId=${key}` : "/skills");
+      skillCache = { taskId: key, list: d.skills ?? [] };
     } catch {
-      skillCache = { taskId: activeTaskId, list: [] };
+      skillCache = { taskId: key, list: [] };
     }
     return skillCache.list;
   }
@@ -1870,7 +1870,7 @@ ${assetScripts}
     ensureSkills().then((skills) => {
       if (menuEl.hidden) return; // 菜单已被关掉（如用户继续输入）
       if (!skills.length) {
-        setStatus(activeTaskId ? "DSH 技能目录为空或获取失败" : "发起任务后，菜单会列出 DSH 技能");
+        setStatus("DSH 技能目录为空或获取失败");
         return;
       }
       showMenu([
@@ -2222,10 +2222,6 @@ ${assetScripts}
         showCommandMenu();
         return;
       }
-      if (!activeTaskId) {
-        setStatus("请先发起任务或点 + 开启会话");
-        return;
-      }
       const body = task.replace(/^\//, "").trim();
       const name = body.split(/\s+/)[0];
       const rest = body.slice(name.length).trim();
@@ -2237,12 +2233,16 @@ ${assetScripts}
         setStatus(`已填入技能「${name}」，补充说明后手动发送`);
         return;
       }
+      if (!activeTaskId) {
+        setStatus("请先发起任务或点 + 开启会话");
+        return;
+      }
       if (!hit) {
         addUserBubble(task);
         runSlash({ action: body }, "命令");
         return;
       }
-      // 技能名 + 说明：落到下方按普通文本提交
+      // 技能名 + 说明：落到下方按普通文本提交（无任务也走新任务链路，DSH 手势识别展开技能）
     }
     if (activeTaskId && !chatMode) {
       // 旧任务回合未结束也可直接发起新任务：先自动停掉旧回合（会话保留），后续走新任务分支
