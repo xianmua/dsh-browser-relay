@@ -284,15 +284,27 @@ export function mountPanel(init = {}) {
       .input-row .btn.stop:hover { background: #a91d1a; }
       /* 附件预览条：粘贴的图片缩略图/文件名 chip，发送前可单个移除 */
       .attach-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fafafa; }
-      /* 待发送队列：执行中排队的消息 chip，可单条撤回，回合结束自动补发 */
-      .pending-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 0; }
-      .pending-chip {
-        display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-        font-size: 12px; color: #555; background: #f5f6f8;
-        border: 1px solid #e5e7eb; border-radius: 14px; padding: 3px 10px;
+      /* 待发送队列：执行中排队的消息，整行一条可单条撤回，头部可折叠/展开，回合结束自动补发 */
+      .pending-bar { padding: 6px 14px 0; }
+      .pending-bar .pb-head {
+        display: flex; width: 100%; align-items: center; gap: 6px;
+        border: none; background: #f5f6f8; border-radius: 6px; padding: 5px 10px;
+        cursor: pointer; font-size: 12px; color: #666; text-align: left;
       }
-      .pending-chip .txt { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .pending-chip button { border: none; background: none; cursor: pointer; color: #999; font-size: 13px; padding: 0; line-height: 1; }
+      .pending-bar .pb-head:hover { background: #eef0f3; }
+      .pending-bar .pb-arrow { font-size: 10px; color: #999; width: 10px; }
+      .pending-bar .pb-count { color: #999; }
+      .pending-bar .pb-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+      .pending-bar.collapsed .pb-list { display: none; }
+      .pending-bar.collapsed .pb-arrow { transform: rotate(-90deg); }
+      .pending-chip {
+        display: flex; align-items: center; gap: 6px; width: 100%;
+        font-size: 12px; color: #555; background: #f5f6f8;
+        border: 1px solid #e5e7eb; border-radius: 8px; padding: 4px 10px;
+        box-sizing: border-box;
+      }
+      .pending-chip .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+      .pending-chip button { border: none; background: none; cursor: pointer; color: #999; font-size: 13px; padding: 0; line-height: 1; flex-shrink: 0; }
       .pending-chip button:hover { color: #c5221f; }
       .att {
         position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
@@ -385,7 +397,7 @@ export function mountPanel(init = {}) {
         <div class="shead"><button class="sback" title="返回">‹</button><span>会话列表</span><button class="s-new" title="创建新会话（断开当前任务，下一条输入将新建任务）">创建会话</button></div>
         <div class="slist"></div>
       </div>
-      <div class="pending-bar" hidden></div>
+      <div class="pending-bar" hidden><button class="pb-head" type="button" title="折叠/展开待发送列表"><span class="pb-arrow">▾</span><span>待发送</span><span class="pb-count"></span></button><div class="pb-list"></div></div>
       <div class="attach-bar" hidden></div>
       <div class="input-row">
         <div class="input-shell">
@@ -419,6 +431,10 @@ export function mountPanel(init = {}) {
   const stopBtn = $(".btn.stop");
   const attachBar = $(".attach-bar");
   const pendingBar = $(".pending-bar");
+  pendingBar.querySelector(".pb-head").addEventListener("click", () => {
+    pendingCollapsed = !pendingCollapsed;
+    renderPending();
+  });
 
   // ---------- 附件：粘贴图片/文件 → 预览条 → 发送时上传落盘工作区，路径引用拼进任务文本 ----------
   let attach = []; // { file, name, img(blob 预览 URL，非图片为 null) }
@@ -533,9 +549,14 @@ export function mountPanel(init = {}) {
   // ---------- 待发送：任务执行中输入的消息排队暂存（可单条撤回），回合结束自动补发 ----------
   const pendingQueue = [];
   let autoFlush = false; // 自动补发进行中：绕过「执行中排队」判断（终态瞬间 stopBtn 可能尚未复位）
+  let pendingCollapsed = false; // 待发送列表折叠态（面板重建后回到展开）
   function renderPending() {
-    pendingBar.replaceChildren();
     pendingBar.hidden = !pendingQueue.length;
+    if (pendingBar.hidden) return;
+    pendingBar.classList.toggle("collapsed", pendingCollapsed);
+    pendingBar.querySelector(".pb-count").textContent = `（${pendingQueue.length} 条）`;
+    const list = pendingBar.querySelector(".pb-list");
+    list.replaceChildren();
     pendingQueue.forEach((t, i) => {
       const chip = document.createElement("span");
       chip.className = "pending-chip";
@@ -551,7 +572,7 @@ export function mountPanel(init = {}) {
         renderPending();
       });
       chip.append(txt, del);
-      pendingBar.appendChild(chip);
+      list.appendChild(chip);
     });
   }
   function flushNextPending() {
