@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh">
+<head><meta charset="utf-8" /><title>0.8.2 技能发送调试</title></head>
+<body>
+<h2>0.8.2 技能发送调试</h2>
+<pre id="out">PENDING</pre>
+<script>
+window.__calls = [];
+window.__skillResp = [];
+const of = window.fetch;
+window.fetch = function (u, o) {
+  const p = of.apply(this, arguments);
+  const url = String(u);
+  try { window.__calls.push(`${(o && o.method) || "GET"} ${url.slice(0, 90)}`); } catch {}
+  if (url.includes("/skills")) {
+    p.then((r) => r.clone().json().then((j) => {
+      window.__skillResp.push({ url: url.slice(0, 90), status: r.status, names: (j.skills ?? []).map((s) => s.name) });
+    }).catch(() => window.__skillResp.push({ url: url.slice(0, 90), status: r.status, names: "nonjson" })));
+  }
+  return p;
+};
+</script>
+<script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916" data-ai-level="L4"></script>
+<script>
+const R = [];
+const $s = (sel) => document.getElementById("dsh-ai-host")?.shadowRoot?.querySelector(sel) ?? null;
+const done = () => {
+  document.getElementById("out").textContent = R.join("\n");
+  fetch("/report", { method: "POST", body: JSON.stringify({ page: "skill82", at: new Date().toISOString(), lines: R }) }).catch(() => {});
+};
+(async () => {
+  for (let i = 0; i < 80; i++) {
+    if ($s(".panel")) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!$s(".panel")) { R.push("FAIL 面板未挂载"); done(); return; }
+  const input = $s(".input-row textarea");
+  input.value = "/diagram-design 连通性测试，请只回复收到即可";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 400));
+  R.push(`点击前输入框: ${JSON.stringify(input.value)}`);
+  $s(".btn.run")?.click();
+  await new Promise((r) => setTimeout(r, 4000));
+  R.push(`发送后状态行: ${$s(".status-line")?.textContent ?? "?"}`);
+  R.push(`skills 响应: ${JSON.stringify(window.__skillResp)}`);
+  R.push(`请求流: ${window.__calls.join(" ; ")}`);
+  done();
+})();
+</script>
+</body>
+</html>

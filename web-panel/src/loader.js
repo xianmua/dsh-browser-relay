@@ -2233,11 +2233,12 @@ ${assetScripts}
         setStatus(`已填入技能「${name}」，补充说明后手动发送`);
         return;
       }
-      if (!activeTaskId) {
-        setStatus("请先发起任务或点 + 开启会话");
-        return;
-      }
       if (!hit) {
+        // 非技能命令（/compact 等）：必须在已绑定任务上执行
+        if (!activeTaskId) {
+          setStatus("请先发起任务或点 + 开启会话");
+          return;
+        }
         addUserBubble(task);
         runSlash({ action: body }, "命令");
         return;
