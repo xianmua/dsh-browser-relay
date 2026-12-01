@@ -2227,10 +2227,12 @@ ${assetScripts}
         setStatus("请先发起任务或点 + 开启会话");
         return;
       }
-      const name = task.replace(/^\//, "").trim().split(/\s+/)[0];
-      if ((await ensureSkills()).some((s) => s.name === name)) {
-        // 技能不立即发送：回填输入框（带尾随空格便于补说明），用户确认后手动发；命令（/compact 等）保持即时执行
-        inputEl.value = `${task} `.replace(/\s+$/, " ");
+      const body = task.replace(/^\//, "").trim();
+      const name = body.split(/\s+/)[0];
+      const rest = body.slice(name.length).trim();
+      // 仅拦「光杆 /技能名」：回填输入框等用户补说明；技能名后已带文字说明则视为补齐，直接按普通文本发送
+      if (!rest && (await ensureSkills()).some((s) => s.name === name)) {
+        inputEl.value = `/${name} `;
         autoGrow();
         inputEl.focus();
         setStatus(`已填入技能「${name}」，补充说明后手动发送`);
