@@ -1782,10 +1782,16 @@ ${assetScripts}
           if (ev.md) collapseProcess(); // 回放按轮折叠（与切换会话回放口径一致）
         }
         collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
-        addStep(`检测到 relay 重启，已自动重挂会话（新任务 ${d.taskId}，历史 ${d.events?.length ?? 0} 条已恢复）`, "warn");
-        setStatus(d.statusText || "对话中（可继续输入）");
-        setRunning(false);
-        setDialogHook("off");
+        const running = d.status === "running"; // 重挂时 DSH 回合可能仍在跑：按真实状态恢复，不熄火（0.8.5）
+        addStep(
+          running
+            ? `检测到 relay 重启，已自动重挂会话（新任务 ${d.taskId}），DSH 回合仍在执行中，继续跟随`
+            : `检测到 relay 重启，已自动重挂会话（新任务 ${d.taskId}，历史 ${d.events?.length ?? 0} 条已恢复）`,
+          "warn",
+        );
+        setStatus(d.statusText || (running ? "DSH agent 执行中（已重挂跟随）" : "对话中（可继续输入）"));
+        setRunning(running);
+        setDialogHook(running ? "on" : "off");
         pollLoop(d.taskId, d.seq); // 接管轮询（自增 pollGen 令旧循环失效），从重挂末尾续接不重不漏
         return;
       } catch {
