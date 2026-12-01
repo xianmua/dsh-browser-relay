@@ -2,6 +2,10 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.8.6 变更摘要（2026-12-01）
+
+1. 修复会话回放把 DSH 内部系统提示当用户气泡展示：INTERNAL_USER_NOISE 新增「You are repeating the exact same tool call（防重复调用告警）」「Time sampled while preparing turn（时间采样快照）」两类；live 透传与历史回放共用该过滤器，一处修复双路径生效。
+
 ## 版本 0.8.5 变更摘要（2026-12-01）
 
 1. 修复 relay 重启后「DSH 回合还在跑、面板已熄火」的状态分裂：reattachSession 重挂时探测回合未闭合（最后一条 turn/start 晚于 turn/end），是则标记 running + 「已自动重挂跟随」；面板 taskGone 重挂后按 d.status 真实恢复运行态（running 则保持执行按钮与状态行），不再无条件置空闲。

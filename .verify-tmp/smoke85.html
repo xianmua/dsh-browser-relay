@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"/><title>0.8.5 回归</title></head><body>
+<pre id="out">PENDING</pre>
+<script src="http://127.0.0.1:9916/dsh-assistant.min.js" data-token="a65123b4685cc6c2143142a3a3b018338216efae415614a9" data-base-url="http://127.0.0.1:9916" data-ai-level="L4"></script>
+<script>
+const R=[];const $s=s=>document.getElementById("dsh-ai-host")?.shadowRoot?.querySelector(s)??null;
+const done=()=>{document.getElementById("out").textContent=R.join("\n");fetch("/report",{method:"POST",body:JSON.stringify({page:"smoke85",at:new Date().toISOString(),lines:R})}).catch(()=>{});};
+(async()=>{
+ for(let i=0;i<80&&!$s(".panel");i++)await new Promise(r=>setTimeout(r,100));
+ if(!$s(".panel")){R.push("FAIL 面板未挂载");done();return;}
+ const input=$s(".input-row textarea");
+ input.value="1+1等于几？只回复数字，不要解释";
+ input.dispatchEvent(new Event("input",{bubbles:true}));
+ await new Promise(r=>setTimeout(r,300));
+ $s(".btn.run")?.click();
+ // 5 秒后看运行态，等收敛（最长 60s）
+ let mid=null;
+ for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,500));
+   if(i===10)mid=$s(".status-line")?.textContent??"";
+   const t=$s(".status-line")?.textContent??"";
+   if(t.includes("已完成")||t.includes("对话中")){R.push(`终态: ${t}`);break;}}
+ R.push(`执行中状态采样: ${mid}`);
+ R.push(`md 回复: ${$s(".step.md")?.textContent?.slice(0,60)??"无"}`);
+ R.push(`停止按钮已复位: ${$s(".btn.run")?.textContent?.includes("↑")??false}`);
+ done();})();
+</script></body></html>
