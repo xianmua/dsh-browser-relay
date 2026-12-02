@@ -73,7 +73,7 @@ dsh web
 
 上面的接入片段把 token 写在页面 HTML 里，任何访客查看源码即可拿到。多人使用的业务系统应改用代理鉴权：接入片段**完全省略 `data-token`**，面板请求不带凭据，由后端代理/网关在转发时统一注入 `Authorization: Bearer <口令>`——口令只存在代理配置里，页面源码、DevTools 里都看不到。
 
-> **注入口令 ≠ 免认证**：代理层必须先校验业务系统登录态再放行转发，否则任何知道代理地址的访客都能免登录使用 AI 接口（relay 口令只防「绕过代理直连」，防不住经代理的访问）。该模式防的是匿名滥用，所有登录用户共享同一把 relay 口令，不做用户级隔离。
+> 注意：该方式下能访问代理前缀的访客均可使用 AI 接口（口令只防「绕过代理直连 relay」）。如需收紧，可在代理层加业务登录校验（如 Nginx `auth_request` 子请求或业务后端登录中间件）后再放行转发。
 
 ```html
 <script src="/your-proxy/dsh-assistant.min.js" data-base-url="/your-proxy"></script>
@@ -81,21 +81,13 @@ dsh web
 
 ```nginx
 location /your-proxy/ {
-    auth_request /browser-relay-auth;    # ① 先校验业务登录态，未登录 401 拦下
-    proxy_pass http://127.0.0.1:9916/;   # ② relay 实际地址（同机 127.0.0.1，跨机写内网 IP）
-    proxy_set_header Authorization "Bearer <口令>";  # ③ 过门禁后才注入 relay 口令
+    proxy_pass http://127.0.0.1:9916/;   # relay 实际地址（同机 127.0.0.1，跨机写内网 IP）
+    proxy_set_header Authorization "Bearer <口令>";
     proxy_buffering off;                 # 事件流/长轮询不缓冲
-}
-location = /browser-relay-auth {
-    internal;
-    proxy_pass http://127.0.0.1:业务后端端口/whoami;  # 换成业务系统自己的登录校验接口
-    proxy_pass_request_body off;
-    proxy_set_header Content-Length "";
 }
 ```
 
-- 代理需把该前缀的**所有路由**（不只 js 文件，含 `/file` 图片路由）整体转发到 relay；业务后端转发同理——登录中间件先校验、通过后再补 Authorization 头转发
-- 裸代理（不挂 `auth_request`/登录中间件）= 把 AI 接口无认证开放，务必挂门禁
+- 代理需把该前缀的**所有路由**（不只 js 文件，含 `/file` 图片路由）整体转发到 relay；业务后端转发同理，转发前补 Authorization 头即可
 - 向导页「方式三」卡片可一键生成接入片段与 Nginx 示例
 
 ## 连接远程 relay（浏览器在本机、DSH 在另一台机器）
