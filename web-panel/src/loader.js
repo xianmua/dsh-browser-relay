@@ -1210,7 +1210,9 @@ ${assetScripts}
     const cfg = await readCfg();
     relayBase = cfg.baseURL; // GenUI iframe runtime 地址引用；页面版 core 加载 URL 也基于此
     void loadCore(); // 预取渲染核心（不阻塞；失败静默降级 marked）
-    void mergeRemoteSessions(); // 启动即拉取 relay 会话登记簿，合并他机/他浏览器的会话入口（0.8.12）
+    // 注意：登记簿拉取（mergeRemoteSessions）绝不能挂在这里——api 是全请求出口，
+    // 而 mergeRemoteSessions 内部也调 api，挂这里 = 无限互递归，页面秒吃数 GB 内存后 OOM（0.8.12~0.8.14 实际事故）。
+    // 已移至 mountPanel 末尾启动段一次性调用。
     const r = await fetch(`${cfg.baseURL}${path}`, {
       ...opts,
       headers: {
@@ -2824,4 +2826,5 @@ ${assetScripts}
     setStatus("空闲");
   }
   askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
+  void mergeRemoteSessions(); // 启动拉取一次 relay 会话登记簿（0.8.12；0.8.15 起从 api() 挪出——原位置与 api 互递归致 OOM）
 } // mountPanel

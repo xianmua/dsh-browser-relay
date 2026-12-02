@@ -1,3 +1,4 @@
-{"page":"block","at":"2026-12-01T12:37:51.140Z","lines":["tick=1"]}
-{"page":"block","at":"2026-12-01T12:37:52.140Z","lines":["tick=2"]}
-{"page":"block","at":"2026-12-01T12:37:53.140Z","lines":["tick=3"]}
+{"page":"bisect","at":"2026-12-02T00:09:52.229Z","lines":["v=p11 tick=1 heap=19MB shadow=59"]}
+{"page":"bisect","at":"2026-12-02T00:09:53.849Z","lines":["v=p11 tick=2 heap=19MB shadow=59"]}
+{"page":"bisect","at":"2026-12-02T00:09:56.230Z","lines":["v=p11 tick=3 heap=19MB shadow=59"]}
+{"page":"bisect","at":"2026-12-02T00:09:58.231Z","lines":["v=p11 tick=4 heap=19MB shadow=59"]}

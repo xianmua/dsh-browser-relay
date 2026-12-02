@@ -61,5 +61,6 @@
 
   fetch("/report", { method: "POST", body: JSON.stringify({ page: "dead13", at: new Date().toISOString(), lines }) }).catch(() => {});
   document.title = "REPORTED";
+  setTimeout(() => window.close(), 1500); // 有头模式跑完自动关窗（脚本窗口由验证器独立 profile 打开）
 })();
 </script>

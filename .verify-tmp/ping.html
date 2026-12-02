@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ping</title>
+<body style="margin:0"><h3>edge-ping</h3>
+<script>
+  const post = (tag) => fetch("/report", { method: "POST", body: JSON.stringify({ page: "ping", at: new Date().toISOString(), lines: [tag] }) }).catch((e) => {});
+  post("loaded");
+  fetch("http://127.0.0.1:9916/dsh-assistant.min.js", { method: "HEAD" })
+    .then((r) => post("relay9916=" + r.status))
+    .catch((e) => post("relay9916=ERR " + e.message));
+  document.title = "PINGED";
+  setTimeout(() => window.close(), 3000);
+</script>
+</body>

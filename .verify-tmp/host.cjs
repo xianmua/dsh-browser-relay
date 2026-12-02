@@ -19,9 +19,10 @@ http
     }
     const name = req.url === "/" ? "e2e.html" : req.url.slice(1).split("?")[0];
     const file = path.join(__dirname, path.basename(name));
+    const ctype = name.endsWith(".js") ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8";
     try {
       const html = fs.readFileSync(file);
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "content-type": ctype });
       res.end(html);
     } catch {
       res.writeHead(404);
