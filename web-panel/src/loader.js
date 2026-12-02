@@ -2189,10 +2189,15 @@ ${assetScripts}
           const value = cancelRequested
             ? { ok: false, message: "任务已手动停止" }
             : await executeCommand(d.command);
-          await api("/task/result", {
-            method: "POST",
-            body: JSON.stringify({ taskId, commandId: d.command.commandId, value }),
-          });
+          try {
+            await api("/task/result", {
+              method: "POST",
+              body: JSON.stringify({ taskId, commandId: d.command.commandId, value }),
+            });
+          } catch {
+            // 404「命令不存在或已结束」属预期竞态：命令执行期间回合已收尾（终态收敛/停止/兜底），
+            // relay 已 settle 命令，迟到的结果无人消费，静默丢弃即可——不红字报错、不中断轮询
+          }
           continue;
         }
         if (d.approval) showApproval(d.approval);
