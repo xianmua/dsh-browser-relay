@@ -1,0 +1,119 @@
+# dsh-browser-relay 接口文档
+
+ relay 的 HTTP 接口手册（对应版本 0.8.15+）。默认端口 `127.0.0.1:9916`，由 DSH web 进程承载。
+
+## 鉴权
+
+- 统一方式：请求头 `authorization: Bearer <token>`
+- token 为每机一把，存于 `~/.dsh/browser-relay-token`（relay 首次启动自动生成，`crypto.randomBytes(24)` 48 位十六进制）
+- 服务器端 relay 的 token 是服务器上同名文件，与本机不同
+- 例外：静态资源类（面板产物、渲染核心、GenUI 资产）免鉴权；`/file`、`/img`、`/skills` 等下载类端点额外支持 `?token=` 查询参数（便于 `<img src>`/`<script src>` 场景）
+- 鉴权失败返回 `401 invalid api key`
+
+## 静态资源（免鉴权）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 落地页（版本号、接入指引、安装向导入口） |
+| GET | `/dsh-assistant.min.js` | 页面版面板产物（每次请求现读磁盘，替换即生效，`cache-control: no-cache`） |
+| GET | `/dsh-md-core.js?v=<版本>` | markdown 渲染核心（面板按需 module 加载，一年强缓存 + 版本化 URL 换 key） |
+| GET | `/plugins/@changfenhuang/dsh-genui/assets/*` | GenUI 独立运行时（dsh-ui 围栏 iframe 用） |
+| GET | `/extension.zip` | 浏览器扩展包下载（token 自动写入 config.js） |
+| OPTIONS | 任意 | CORS 预检，返回 204 |
+
+## 任务域
+
+### POST /task —— 创建任务（新会话首条消息）
+
+请求体：
+
+```json
+{
+  "text": "任务内容（必填）",
+  "tabKey": "标签页唯一键（必填，防同页并发任务）",
+  "url": "页面地址（可选）",
+  "title": "页面标题（可选）",
+  "pageKey": "页面经验 key（可选）",
+  "customPrompt": "用户附加要求（可选）",
+  "aiLevel": "none|page|site|dsh|all（可选，默认 dsh）",
+  "workspace": "工作区路径（可选）"
+}
+```
+
+返回 `{ "taskId": 1, "sessionId": "session-xxx" }`；同 tabKey 已有 running 任务返回 **409**。
+
+### POST /task/:id/message —— 续聊（向已有会话追加消息）
+
+`{ "text": "…", "sessionId": "session-xxx" }`；taskId 与 sessionId 必须配对（防 relay 重启后编号错位取错会话）。
+
+### GET /task/:id/poll —— 长轮询事件流
+
+查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）。
+
+返回任务状态 + `after` 之后的全量事件（回复文本、工具活动、提问卡、审批请求）；挂起等待新事件，面板以此驱动界面。
+
+### GET /task/:id/history —— 历史回放 / 会话切换
+
+查询参数：`sessionId`（必填）、`tab`。
+
+返回全量事件供面板回放；relay 重启后内存清空时凭 sessionId 自动重挂 DSH 会话（resolveAgent 拉起 + 历史事件回填）；重挂失败返回 **404**「会话不存在或已被 DSH 清理」（面板收到后自动从列表移除死条目，0.8.13）。
+
+### POST /task/:id/command —— 浏览器命令下发
+
+relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
+
+### POST /task/result —— 命令结果回传
+
+`{ "taskId": 1, "commandId": "…", "value": … }`；命令不存在或已结束返回 404。
+
+### POST /task/cancel —— 停止任务
+
+`{ "taskId": 1 }`；触发运行中回合中断。
+
+### POST /task/:id/answer —— 回答提问卡
+
+`{ "callId": "…", "answers": … }`；对 DSH 选择类提问回填答案。
+
+### POST /task/:id/approval —— 审批结果
+
+`{ "callId": "…", "outcome": "allow" | "deny" … }`；接管 DSH 原生审批弹窗。
+
+## 会话登记簿（0.8.12+）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/sessions-registry` | 拉取服务端登记的会话列表 `{ ok, sessions: [{sessionId, taskId, title, ts, …}] }` |
+| POST | `/sessions-registry` | 上报本机变动 `{ sessions: […], dels: [sessionId…] }`；合并规则：同 sessionId 新 ts 覆盖，dels 无条件剔除；上限 100 条；落盘 `~/.dsh/browser-relay/session-registry.json` |
+
+用于跨浏览器/跨机器共享会话入口；只登记入口元数据，对话内容仍实时从 DSH 拉取。旧版 relay 无此端点（404），面板静默降级为本机 localStorage。
+
+## 页面交互（孤儿提问卡，与任务绑定解耦）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/ask/poll?tab=…` | 长轮询页面级提问/审批请求 |
+| POST | `/ask/answer` | 回答页面提问 |
+| POST | `/ask/approval` | 页面审批结果 |
+
+## 资源与配置
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/file?p=<相对路径>&taskId=<id>` | 读取任务工作区内文件（resolve 后必须落在工作区内，防路径穿越；绝对路径仅限工作区内） |
+| GET | `/img?u=<http(s) URL>&taskId=<id>` | 图片代理：预取下载到 `~/.dsh/temp/image/`（TTL 24h + 总量 500MB LRU），失败由面板回退原始 URL |
+| POST | `/upload?taskId=<id>&filename=<名>` | 上传附件到任务工作区 |
+| GET | `/skills?taskId=<id>` | 拉取该 DSH 会话可用技能列表（实时从 DSH 查询；未绑定任务的空会话无列表） |
+| POST | `/memory` | 会话记忆读写 |
+
+## 错误约定
+
+统一 JSON 错误体：`{ "error": { "message": "…" } }`
+
+| 状态码 | 含义 |
+|---|---|
+| 400 | 参数缺失/非法（含路径穿越拦截） |
+| 401 | token 不匹配 |
+| 404 | 任务/会话/命令不存在（含死会话自清信号） |
+| 409 | 同标签页已有进行中的任务 |
+| 403 | tabKey 校验失败（会话已被其他标签页接管） |
+| 500 | relay 内部错误（DSH 会话创建失败等） |
