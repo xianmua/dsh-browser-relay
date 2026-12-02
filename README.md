@@ -62,12 +62,32 @@ dsh web
 
   - 匹配规则：按「域名后第一个斜杠开始」的当前路由匹配（history 与 hash 路由模式写法完全一致，hash 自动剥 `#` 并截掉 query）；**精确匹配 > 最长 `/*` 前缀 > 回退**，不支持任意位置 `*`
   - 回退与兼容：值不是 JSON（纯路径字符串）或 JSON 解析失败（console.warn 提示）时按原单路径处理，老接入零影响；扩展设置页「工作区」输入框同样可粘贴 JSON 字符串
-- `data-token` 也可完全省略（代理鉴权模式）：面板请求不带凭据，由后端代理在转发时统一注入 `Authorization: Bearer <口令>`（`/file` 图片路由一并注入或放行），口令不暴露给页面访客，适合多人使用的业务系统
+- 代理鉴权模式（token 不暴露给页面访客）见下方「方式三」小节，多人业务系统推荐
 - 由 relay 托管面板脚本（IIFE 打包产物，仓库内 `panel/` 目录），连 `npm install` 都不用；relay 更新后刷新页面即拿到新版
 - 也可省略 `data-token`，由页面 JS 调 `DshAssistant.mountPanel({ baseURL, apiKey, workspace })` 手动挂载
 - 面板与扩展**单一源码**（`web-panel/src/`，经 env.js 适配层 + esbuild 双构建）；改码后 `npm run build` 一次产出 `panel/dsh-assistant.min.js` 与 `extension/content/loader.js`
 - 页面 CSP 需放行 `script-src` 对应域名（内网系统一般未配 CSP，默认可用）
 - 接入测试页：`web-panel/test.html`（脚本加载/自动挂载/鉴权对照/弹窗钩子/表单演示）
+
+### 方式三 · 代理鉴权接入（多人业务系统推荐）
+
+上面的接入片段把 token 写在页面 HTML 里，任何访客查看源码即可拿到。多人使用的业务系统应改用代理鉴权：接入片段**完全省略 `data-token`**，面板请求不带凭据，由后端代理/网关在转发时统一注入 `Authorization: Bearer <口令>`——口令只存在代理配置里，页面源码、DevTools 里都看不到。
+
+```html
+<script src="/your-proxy/dsh-assistant.min.js" data-base-url="/your-proxy"></script>
+```
+
+```nginx
+location /your-proxy/ {
+    proxy_pass http://127.0.0.1:9916/;
+    proxy_set_header Authorization "Bearer <口令>";
+    proxy_buffering off;              # 事件流/长轮询不缓冲
+}
+```
+
+- 代理需把该前缀的**所有路由**（不只 js 文件，含 `/file` 图片路由）整体转发到 relay；业务后端转发同理，转发前补 Authorization 头即可
+- 额外收益：代理层可先校验业务系统登录态再放行转发，实现「仅登录用户可用」——这是静态 token 做不到的
+- 向导页「方式三」卡片可一键生成接入片段与 Nginx 示例
 
 ## 连接远程 relay（浏览器在本机、DSH 在另一台机器）
 
