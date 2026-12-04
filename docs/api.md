@@ -64,7 +64,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 
 ### POST /task/result —— 命令结果回传
 
-`{ "taskId": 1, "commandId": "…", "value": … }`；命令不存在或已结束返回 404。
+`{ "taskId": 1, "commandId": "…", "value": … }`；任务不存在返回 404；命令已作废/已结算（回合结束时命令队列统一清空，poll 也不再向已结束回合下发命令）返回 **410**——执行器收到 410 应丢弃结果停止重试，不要当作任务级错误。
 
 ### POST /task/cancel —— 停止任务
 
@@ -83,7 +83,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/sessions-registry` | 拉取服务端登记的会话列表 `{ ok, sessions: [{sessionId, taskId, title, ts, …}] }` |
-| POST | `/sessions-registry` | 上报本机变动 `{ sessions: […], dels: [sessionId…] }`；合并规则：同 sessionId 新 ts 覆盖，dels 无条件剔除；上限 100 条；落盘 `~/.dsh/browser-relay/session-registry.json` |
+| POST | `/sessions-registry` | 上报本机变动 `{ sessions: […], dels: [sessionId…] }`；合并规则：同 sessionId 新 ts 覆盖，dels 无条件剔除**并落墓碑**（30 天内其他端旧列表再同步不会复活；ts 更晚的真实活动仍可重新加入）；上限 100 条（墓碑另计 200 条）；落盘 `~/.dsh/browser-relay/session-registry.json` |
 
 用于跨浏览器/跨机器共享会话入口；只登记入口元数据，对话内容仍实时从 DSH 拉取。旧版 relay 无此端点（404），面板静默降级为本机 localStorage。
 
@@ -91,7 +91,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/ask/poll` | 短轮询页面级提问/审批快照（立即返回；面板在线心跳） |
+| GET | `/ask/poll` | **短轮询**页面级提问/审批快照：无待答内容时**立即返回** `{"question":null,"approval":null}`，不挂起（0.8.19 设计变更：长轮询会占死浏览器同域连接配额）；调用方须自带 ≥3s 节流，禁止「返回即重发」 |
 | POST | `/ask/answer` | 回答页面提问 |
 | POST | `/ask/approval` | 页面审批结果 |
 
