@@ -2580,23 +2580,20 @@ ${assetScripts}
   }
 
   // ---------- 孤儿卡轮询：DSH 自发会话（未绑定面板任务）的提问/审批，面板在线时托管作答 ----------
-  // 常驻长轮询 /ask/poll：sq/sa 向 relay 认领当前卡（快照无变化则挂起 ≤25s，有变化立即返回），失败静默退避重试
+  // 0.8.19 起改短轮询：relay /ask/poll 立即返回当前快照不挂连接，本侧空拍 3s 节流。
+  // 此前 25s 长轮询常驻占用浏览器同域连接配额（HTTP/1.1 每域 6 条），面板与业务页同域部署时拖慢整站
   async function askLoop() {
-    let sq = ""; // 已认领的孤儿提问卡 callId
-    let sa = ""; // 已认领的孤儿审批卡 callId
     while (true) {
       let d;
       try {
-        d = await api(`/ask/poll?sq=${encodeURIComponent(sq)}&sa=${encodeURIComponent(sa)}`);
+        d = await api("/ask/poll");
       } catch {
-        await new Promise((r) => setTimeout(r, 2000)); // relay 未启动/网络抖动：静默退避重试，不打扰页面
+        await new Promise((r) => setTimeout(r, 3000)); // relay 未启动/网络抖动：静默退避重试，不打扰页面
         continue;
       }
-      // 任务绑定卡显示中：本轮让路不渲染不收卡（孤儿条目留在 relay 池里，下轮再取，不丢失）；
-      // 撤认领会让 poll 立即返回，须节流防热循环
+      // 任务绑定卡显示中：本轮让路不渲染不收卡（孤儿条目留在 relay 池里，下轮再取，不丢失）
       if (!qboxEl.hidden && qboxEl.dataset.src !== "ask") {
-        sq = sa = "";
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, 3000));
         continue;
       }
       if (d.approval)
@@ -2606,8 +2603,7 @@ ${assetScripts}
       if (d.question && !d.approval)
         showQuestion(d.question, { answerUrl: "/ask/answer", source: d.question.sessionId });
       else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
-      sq = d.question?.callId ?? ""; // 认领快照：无论本轮是否渲染都声明已见过，挂起到下次变化
-      sa = d.approval?.callId ?? "";
+      await new Promise((r) => setTimeout(r, 3000)); // 空拍节流；作答后撤卡走本地即时 hide，无 3s 延迟
     }
   }
 

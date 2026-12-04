@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- 探针：验证渲染核心对反斜杠绝对路径图片的处理（relay 面板同款 core） -->
+<div id="out1"></div><div id="out2"></div><pre id="log"></pre>
+<script type="module">
+const log = (m) => { document.getElementById("log").textContent += m + "\n"; };
+const coreUrl = "http://127.0.0.1:9916/dsh-md-core.js";
+try {
+  await import(coreUrl);
+} catch (e) { log("core import fail: " + e.message); }
+const core = window.__DshMdCore;
+if (!core) { log("no core"); } else {
+  const mdBackslash = '![玉林7天天气柱状图](D:\\Works\\dsh\\dev\\weather_bar.png)';
+  const mdPlainRel  = '![图](weather_bar.png)';
+  for (const [id, md] of [["out1", mdBackslash], ["out2", mdPlainRel]]) {
+    const div = document.getElementById(id);
+    try {
+      core.renderDshMd(div, md);
+    } catch (e) { log(id + " render throw: " + e.message); }
+    const img = div.querySelector("img");
+    log(id + " img=" + (img ? img.getAttribute("src") : "null") +
+        " | text=" + JSON.stringify(div.textContent.slice(0, 80)));
+  }
+  log("PROBE-DONE");
+}
+</script>
