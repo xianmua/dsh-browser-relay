@@ -2059,10 +2059,15 @@ ${assetScripts}
         if (ev.md) collapseProcess(); // 回放按轮折叠：每轮结果落地即收该轮过程，各回合各一条折叠条
       }
       collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
-      addStep(`已切换到会话 ${d.taskId}（共 ${d.events?.length ?? 0} 条记录），可直接继续输入`);
-      setStatus(d.statusText || "对话中（可继续输入）");
-      setRunning(false);
-      setDialogHook("off");
+      const running = d.status === "running"; // 重挂探测可能判定 DSH 回合仍在跑：按真实状态恢复，不熄火（与 taskGone 重挂口径一致）
+      addStep(
+        running
+          ? `已切换到会话 ${d.taskId}（共 ${d.events?.length ?? 0} 条记录），DSH 回合仍在执行中，继续跟随`
+          : `已切换到会话 ${d.taskId}（共 ${d.events?.length ?? 0} 条记录），可直接继续输入`,
+      );
+      setStatus(d.statusText || (running ? "DSH agent 执行中（已重挂跟随）" : "对话中（可继续输入）"));
+      setRunning(running);
+      setDialogHook(running ? "on" : "off");
       hideSessions(); // 加载成功滑回会话视图（回放内容已在下方就绪）
       pollLoop(d.taskId, d.seq); // 从历史末尾续接轮询，不重不漏
     } catch (e) {
@@ -2333,6 +2338,25 @@ ${assetScripts}
         // 气泡由 relay 的 user 事件经 poll 回显（刷新重放也能恢复），本地不重复画
         setStatus("已提交，DSH agent 执行中");
       } catch (e) {
+        // 状态分裂兜底（如刚切回会话、首轮 poll 还没带回 running 态）：面板认为空闲但 relay 回合仍在——
+        // 直接调 cancel 停掉残留回合（此刻 stopBtn 未亮，stopRunningTurn 会空转；等同点停止，会话保留）后重发一次
+        if (/当前回合执行中/.test(String(e?.message ?? e))) {
+          try {
+            await api("/task/cancel", { method: "POST", body: JSON.stringify({ taskId: activeTaskId }) });
+          } catch {
+            /* 停止失败也让重发试一把：relay 若仍 running 会再次 409 落入通用错误处理 */
+          }
+          try {
+            await submit(activeTaskId);
+            turnStartMs = Date.now();
+            sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
+            setRunning(true);
+            setStatus("已提交，DSH agent 执行中");
+            return;
+          } catch (e2) {
+            e = e2; // 重发仍失败：落入下方通用错误处理
+          }
+        }
         // relay 重启清空任务记录： sessionId 仍在，自动重挂会话后重发一次，用户无感
         if (!TASK_GONE_RE.test(String(e?.message ?? e)) || !activeSessionId) {
           halt(e);
