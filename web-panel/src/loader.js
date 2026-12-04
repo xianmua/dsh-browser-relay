@@ -1695,6 +1695,7 @@ ${assetScripts}
   // ---------- 任务轮询与提交 ----------
   let activeTaskId = 0;
   let activeSessionId = "";
+  let pollSleeping = false; // 当前 pollLoop 是否已息轮（0.8.28，chat 空闲 ~20s 后停轮）
   let cancelRequested = false; // 本地停止标志：中断 batch 循环、跳过后续命令执行
   // 当前回合起点（面板提交 → 回合结束），操作条据此显示回合耗时；sessionStorage 持久化刷新后仍可算
   let turnStartMs = Number(sessionStorage.getItem("dshAiTurnStart")) || 0;
@@ -2144,10 +2145,12 @@ ${assetScripts}
   let pollGen = 0; // 轮询代际：新轮询启动后旧的自行退出（防双循环重复轮询）
   async function pollLoop(taskId, startAfter = 0) {
     const myGen = ++pollGen;
+    pollSleeping = false; // 活跃循环在跑（接管/续接即复位，visibilitychange 唤醒判断依据）
     let after = startAfter;
     let wasRunning = null; // chat 模式运行态变化检测（避免每轮重复切 hook）
     let procCollapsed = false; // 本回合过程步骤是否已折叠（终态折一次，新回合重置）
     let idleMs = 800; // chat 空闲轮询间隔（无动静翻倍退避至 4s，有动静恢复 800ms）
+    let idleCount = 0; // 连续空闲拍数（4s 档累计满 5 拍息轮，0.8.28）
     let netDownSince = 0; // 网络断连起点（0=连接正常）：瞬时抖动静默重试，不再一断就红字报错吓用户
     try {
       while (true) {
@@ -2240,12 +2243,22 @@ ${assetScripts}
           }
           // 会话模式回合结束不走 finishTask/resetTask（任务常驻），空闲期每次 poll 清索引标注（防切换拍漏清）
           if (!r) clearHighlights();
-          // 空闲退避：运行中/有新事件/命令/提问/审批 → 保持 800ms 快轮询；持续空闲 → 800ms 翻倍至 4s 封顶，省空闲期代理流量
+          // 空闲退避：运行中/有新事件/命令/提问/审批 → 保持 800ms 快轮询；持续空闲 → 800ms 翻倍至 4s 封顶，
+          // 空闲约 20s 后干脆停轮（0.8.28）：chat 态权威收敛已由 relay agent.status 保证，浏览器侧长息轮询
+          // 只剩代理流量成本；恢复时机=发消息/切会话/回到本标签页（visibilitychange 重新 loadSession 续接）。
+          // 注意 running 态绝不停轮：浏览器是命令执行器，poll 停了命令无人执行任务会卡死
           idleMs =
             r || (d.events?.length ?? 0) > 0 || d.command || d.question || d.approval
               ? 800
               : Math.min(idleMs * 2, 4000);
-          if (!r) await new Promise((resolve) => setTimeout(resolve, idleMs));
+          if (!r) {
+            idleCount = idleMs >= 4000 ? idleCount + 1 : 0;
+            if (idleCount >= 5) {
+              pollSleeping = true; // 已息轮：visibilitychange 唤醒时才恢复
+              return; // 4s×5≈20s 持续空闲：息轮，留状态栏「对话中（可继续输入）」
+            }
+            await new Promise((resolve) => setTimeout(resolve, idleMs));
+          } else idleCount = 0;
           continue;
         }
         if (d.status !== "running") {
@@ -2897,4 +2910,14 @@ ${assetScripts}
   }
   askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
   void mergeRemoteSessions(); // 启动拉取一次 relay 会话登记簿（0.8.12；0.8.15 起从 api() 挪出——原位置与 api 互递归致 OOM）
+  // 息轮唤醒（0.8.28）：chat 空闲 ~20s 轮询已停，用户切回本标签页时重新 loadSession——按 relay 真实状态
+  // 恢复（执行中跟随/空闲续聊）并从历史末尾续接轮询。防抖：3s 内只触发一次
+  let wakeAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (Date.now() - wakeAt < 3000) return;
+    wakeAt = Date.now();
+    const t = Number(sessionStorage.getItem("dshAiTask")) || 0;
+    if (t && pollSleeping) void loadSession({ taskId: t, sessionId: activeSessionId });
+  });
 } // mountPanel
