@@ -156,6 +156,7 @@ export function mountPanel(init = {}) {
       .step.md pre .lang { position: absolute; top: 4px; right: 6px; font-size: 10px; line-height: 1; color: #b0b7bf; font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; user-select: none; pointer-events: none; }
       iframe.genui-frame { display: block; width: 100%; min-height: 60px; border: 1px solid #e5e5e5; border-radius: 6px; background: #fff; }
       .render-note { margin-top: 4px; padding: 2px 6px; font-size: 11px; color: #8a6d3b; background: #fcf8e3; border: 1px solid #faebcc; border-radius: 4px; }
+      .render-note-neutral { color: #999; background: transparent; border: 1px solid transparent; padding-left: 0; }
       .step.md img { max-width: 100%; border-radius: 6px; }
       .img-fallback { margin: 4px 0; padding: 6px 10px; font-size: 12px; color: #999; background: #fafafa; border: 1px dashed #ddd; border-radius: 6px; word-break: break-all; }
       .sessbox {
@@ -849,8 +850,11 @@ ${assetScripts}
     if (core) {
       try {
         core.renderDshMd(div, text, (specText) => buildGenuiFrame(specText));
-        const deadline = Date.now() + 2000;
-        while (div.isConnected && !div.textContent.trim() && Date.now() < deadline) {
+        let deadline = Date.now() + 2000;
+        const hardCap = Date.now() + 600000; // 后台冻结保护绝对上限：最迟 10 分钟后强制收敛，防泄漏
+        while (div.isConnected && !div.textContent.trim() && Date.now() < deadline && Date.now() < hardCap) {
+          // 后台标签页 rAF 被浏览器冻结，核心画不出来不是核心的错——冻结期间不计时效，回前台再给满 2s
+          if (document.hidden) deadline = Date.now() + 2000;
           await new Promise((r) => setTimeout(r, 200));
         }
         if (!div.isConnected) {
@@ -865,7 +869,7 @@ ${assetScripts}
             htmlLen: div.innerHTML.length,
           });
           renderMdLegacy(div, text, "核心2s未产出");
-          appendRenderNote(div, "渲染核心未产出内容，已降级轻量渲染");
+          appendRenderNote(div, "已用兼容排版显示", true);
         } else {
           // 内容出现过又消失（React 迟到崩溃/卸载）：半秒后复查补绘
           await new Promise((r) => setTimeout(r, 500));
@@ -875,7 +879,7 @@ ${assetScripts}
               htmlLen: div.innerHTML.length,
             });
             renderMdLegacy(div, text, "内容事后丢失");
-            appendRenderNote(div, "渲染内容丢失，已降级重绘");
+            appendRenderNote(div, "已重新排版显示", true);
           }
         }
         verifyVisible(div, "core");
@@ -897,14 +901,15 @@ ${assetScripts}
     if (div.isConnected && !div.textContent.trim()) {
       // marked 也产出为空：直接显示原文，内容绝不消失
       div.textContent = text;
-      appendRenderNote(div, "markdown 渲染为空，已显示原文");
+      appendRenderNote(div, "已显示原文内容", true);
     }
     verifyVisible(div, "legacy");
   }
-  function appendRenderNote(div, msg) {
+  function appendRenderNote(div, msg, neutral = false) {
+    // neutral=true 用于良性的兜底排版路径：用户视角这不是异常，不挂 ⚠ 黄条（避免误读成报错）
     const note = document.createElement("div");
-    note.className = "render-note";
-    note.textContent = `⚠ ${msg}`;
+    note.className = "render-note" + (neutral ? " render-note-neutral" : "");
+    note.textContent = neutral ? msg : `⚠ ${msg}`;
     div.appendChild(note);
   }
   // 本地相对路径图片兜底：img 相对 src 是相对网页 URL 解析的，而模型写的是相对 DSH agent
