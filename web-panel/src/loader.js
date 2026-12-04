@@ -1955,7 +1955,10 @@ ${assetScripts}
       }).catch(() => {}); // 旧 relay 无此端点/代理模式失败 → 静默留在本机
     }, 400);
   }
+  let sessMergeInFlight = false; // 抽屉每开一次重拉一次登记簿（0.8.22）：原仅页面加载拉一次，常驻页面看不到他机新增、失败静默致列表时多时少
   async function mergeRemoteSessions() {
+    if (sessMergeInFlight) return;
+    sessMergeInFlight = true;
     try {
       const d = await api("/sessions-registry");
       if (!Array.isArray(d?.sessions)) return;
@@ -1976,7 +1979,9 @@ ${assetScripts}
       localStorage.setItem(SESS_KEY, JSON.stringify(merged));
       renderSessions(); // 抽屉开着就即时刷新；关闭态重绘无害
     } catch {
-      /* 拉 取失败静默：本机缓存兜底 */
+      /* 拉取失败静默：本机缓存兜底 */
+    } finally {
+      sessMergeInFlight = false;
     }
   }
   function fmtTime(ts) {
@@ -2032,6 +2037,7 @@ ${assetScripts}
     if (sessboxEl.classList.contains("show")) return hideSessions();
     setboxEl.classList.remove("show"); // 与设置抽屉互斥（同一停靠位）
     renderSessions();
+    void mergeRemoteSessions(); // 打开即刷新登记簿（在途防重；完成后自动重绘），列表始终以最新为准
     sessboxEl.style.width = panel.getBoundingClientRect().width + "px"; // 宽度对齐面板（面板可拖宽）
     sessboxEl.classList.add("show"); // 右侧抽屉：从右滑入盖住面板（收回向右）
   }
