@@ -2434,6 +2434,26 @@ ${assetScripts}
       setStatus("任务已提交，DSH agent 执行中");
       pollLoop(d.taskId);
     } catch (e) {
+      // 本标签页已有进行中的任务（0.8.24）：自动认领接管，不再红字报错；
+      // 用户刚输入的内容不丢——转入待发送队列，接管的回合结束后自动补发
+      if (/该标签页已有进行中的任务/.test(String(e?.message ?? e))) {
+        try {
+          const t = await api(`/task/by-tab?tabKey=${encodeURIComponent(tabKey)}`);
+          if (t?.taskId) {
+            await loadSession({ taskId: t.taskId, sessionId: t.sessionId });
+            if (task && !/^\//.test(task)) {
+              pendingQueue.push(task); // loadSession 会清队列，必须在认领完成后再入队
+              renderPending();
+              setStatus(`已接管本页进行中的任务，输入已加入待发送（${pendingQueue.length} 条），回合结束自动发出`);
+            } else {
+              setStatus("已接管本页进行中的任务");
+            }
+            return;
+          }
+        } catch {
+          /* 认领失败落入通用错误处理 */
+        }
+      }
       halt(e);
     }
   }
@@ -2851,6 +2871,19 @@ ${assetScripts}
   }
 
   // 页面刷新后恢复任务监听；relay 重启清空任务记录时，凭 sessionId 自动重挂 DSH 会话（对话本体在 DSH 侧仍在）
+  // 认领（0.8.24）：dshAiTask 丢失（浏览器崩溃恢复、sessionStorage 被清、面板异常重载）下面板变空，
+  // 而 relay 里本标签页（tabKey 随 sessionStorage 存活）的任务可能仍在跑——按 tabKey 向 relay 认领，
+  // 认领到即按真实状态恢复跟随，避免用户直接发消息撞「该标签页已有进行中的任务」409
+  async function claimTabTask() {
+    try {
+      const t = await api(`/task/by-tab?tabKey=${encodeURIComponent(tabKey)}`);
+      if (!t?.taskId) return;
+      setStatus("发现本页进行中的任务，正在恢复跟随…");
+      await loadSession({ taskId: t.taskId, sessionId: t.sessionId });
+    } catch {
+      /* 无可认领任务或查询失败：保持空闲 */
+    }
+  }
   const savedTask = Number(sessionStorage.getItem("dshAiTask")) || 0;
   if (savedTask) {
     activeTaskId = savedTask;
@@ -2860,6 +2893,7 @@ ${assetScripts}
     pollLoop(savedTask);
   } else {
     setStatus("空闲");
+    void claimTabTask(); // 异步认领不阻塞启动（askLoop 常驻轮询先跑起来）
   }
   askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
   void mergeRemoteSessions(); // 启动拉取一次 relay 会话登记簿（0.8.12；0.8.15 起从 api() 挪出——原位置与 api 互递归致 OOM）
