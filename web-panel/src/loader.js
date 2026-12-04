@@ -1696,6 +1696,7 @@ ${assetScripts}
   let activeTaskId = 0;
   let activeSessionId = "";
   let pollSleeping = false; // 当前 pollLoop 是否已息轮（0.8.28，chat 空闲 ~20s 后停轮）
+  const lastSeqByTask = new Map(); // 各任务已处理事件序号（0.8.31）：息轮后发送消息立马拉起轮询时据此续接，不重不漏
   let cancelRequested = false; // 本地停止标志：中断 batch 循环、跳过后续命令执行
   // 当前回合起点（面板提交 → 回合结束），操作条据此显示回合耗时；sessionStorage 持久化刷新后仍可算
   let turnStartMs = Number(sessionStorage.getItem("dshAiTurnStart")) || 0;
@@ -2193,6 +2194,7 @@ ${assetScripts}
           }
           after = Math.max(after, ev.seq);
         }
+        lastSeqByTask.set(taskId, after); // 息轮后发送消息立马拉起轮询时的续接点（0.8.31）
         if (d.statusText) {
           setStatus(d.statusText);
           // 回合终态（已完成/已失败/任务失败/会话模式回合结束）：把本轮过程步骤收进折叠条，对齐 DSH web UI；新回合开始时重置
@@ -2359,6 +2361,8 @@ ${assetScripts}
         turnStartMs = Date.now(); // 续聊新回合起点（操作条据此显示回合耗时）
         sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
         setRunning(true);
+        // 息轮后发送：立马拉起轮询从已处理末尾续接（0.8.31——息轮方案回归修复，此前只能等切页/切标签才恢复跟随）
+        pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0);
         // 气泡由 relay 的 user 事件经 poll 回显（刷新重放也能恢复），本地不重复画
         setStatus("已提交，DSH agent 执行中");
       } catch (e) {
@@ -2376,6 +2380,7 @@ ${assetScripts}
             sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
             setRunning(true);
             setStatus("已提交，DSH agent 执行中");
+            pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0); // 息轮回归修复（0.8.31）
             return;
           } catch (e2) {
             e = e2; // 重发仍失败：落入下方通用错误处理
