@@ -2652,6 +2652,12 @@ ${assetScripts}
   // 此前 25s 长轮询常驻占用浏览器同域连接配额（HTTP/1.1 每域 6 条），面板与业务页同域部署时拖慢整站
   async function askLoop() {
     while (true) {
+      // 标签页不可见时暂停心跳（0.8.29）：后台标签不弹卡也没人看，省掉后台标签的常驻请求；
+      // 切回可见立即拉一拍（提问/审批卡最迟切回瞬间出现）
+      if (document.visibilityState !== "visible") {
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
       let d;
       try {
         d = await api("/ask/poll");
