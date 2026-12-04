@@ -2658,6 +2658,13 @@ ${assetScripts}
         await new Promise((r) => setTimeout(r, 1000));
         continue;
       }
+      // 任务轮询活跃期间完全停发 ask/poll（0.8.30）：任务 poll 自带 question/approval 下发，
+      // 运行期 ask 心跳纯冗余；任务息轮/无绑定时才以 10s 慢拍兜孤儿卡（无任务绑定会话的提问）。
+      // 可见前台空闲期请求量 3s 一拍 → 10s 一拍，运行期归零
+      if (activeTaskId && !pollSleeping) {
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
       let d;
       try {
         d = await api("/ask/poll");
@@ -2677,7 +2684,7 @@ ${assetScripts}
       if (d.question && !d.approval)
         showQuestion(d.question, { answerUrl: "/ask/answer", source: d.question.sessionId });
       else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
-      await new Promise((r) => setTimeout(r, 3000)); // 空拍节流；作答后撤卡走本地即时 hide，无 3s 延迟
+      await new Promise((r) => setTimeout(r, 10000)); // 空拍节流（0.8.30 起 10s 慢拍：走到这里必是任务息轮/无绑定的兜孤儿卡模式）
     }
   }
 
