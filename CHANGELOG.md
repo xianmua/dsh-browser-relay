@@ -2,6 +2,10 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 发布
+
+正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
+
 ## 版本 0.9.11 变更摘要（2026-12-07）
 
 1. **面板珍珠白配色**：面板与历史会话抽屉背景改为暖调珍珠白（`165deg` 斜向光泽渐变 `#fcfbf8 → #f2efe7`），头部条改半透明白叠加消除接缝；消息卡/输入框/按钮保持纯白，在珍珠底上形成层次。
