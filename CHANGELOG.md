@@ -14,7 +14,8 @@
    - 配套扩展：面板新增 `POST /tabs/announce` 标签页心跳（启动 + 30s 间隔 + 回前台补报，relay 侧 60s TTL）；SSE 推送中心新增 `task-offer` 消息，本页面板空闲时自动跟随 MCP 任务执行。
    - 会话回收：30 分钟无 tools/call 且无挂起命令自动回收（settle 挂起命令 + 摘任务）；`DELETE /mcp` 立即清。
    - DSH 侧接入示例（dsh-mcp-client）：transport `streamable-http`，url `http://127.0.0.1:9916/mcp`，headers 注入 `authorization: Bearer <relay token>`；工具注册名 `mcp__<serverName>__browser_click` 等。
-2. 冒烟：MCP 网关 30/30（开关/鉴权/协议版本回显/工具清单过滤/attach 建任务+offer/命令成功失败路径/会话回收），stream-hub 回归 15/15。
+2. **修复配置了工作区的面板会话列表 404（0.9.7 埋雷，本版必修）**：`/sessions-registry` 路由条件为 `req.url` 精确相等匹配，0.9.7 给面板拉取加 `?ws=` 工作区过滤参数后，带 query 的请求全部落到 404（tjsmart 实测「历史会话」列表报错）；修复为剥 query 再匹配（POST 合并无 query 不受影响；`/skills`、`/task/by-tab` 等其余带参端点本就是前缀匹配，无同类问题）。
+3. 冒烟：MCP 网关 30/30（开关/鉴权/协议版本回显/工具清单过滤/attach 建任务+offer/命令成功失败路径/会话回收），stream-hub 回归 15/15。
 
 ## 版本 0.9.11 变更摘要（2026-12-07）
 
