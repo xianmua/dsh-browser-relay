@@ -6,6 +6,14 @@
 
 正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
 
+## 版本 0.9.13 变更摘要（2026-12-07）
+
+1. **服务端同文本防双发兜底（tjsmart 双气泡双执行复发，本版必修）**：截图里两条相同气泡各带独立「执行过程」折叠条 = 消息真实提交到 DSH 两次，非渲染回显重复。面板侧 0.9.5/0.9.8 守卫（submitting 在途标记 + 800ms 防抖 + 执行中排队）核对完好，但代理链重试、页面双实例、409 分裂兜底重发等路径面板管不到——relay 照单全收变成第二次真实提交。现加两道服务端防线：
+   - `POST /task/:id/message`：5 秒窗口内与该任务最近一条用户消息完全同文本 → 409「相同内容刚已提交，已忽略这次重复发送」，并打 warn 日志留痕（下次复现直接看 relay 日志定位双发来源）；
+   - `POST /task`：同 tabKey 5 秒窗口内完全同文本重复建任务 → 409「相同任务刚已创建」。
+2. **修复续聊 running 守卫检查-后-读取竞态**：`messageRoute` 原在 `await jsonBody` **之前**判定 running，两个并发 POST 都能在对方置 running 前通过守卫 → 双回合双执行；现移到 body 读取之后判定，并发第二条必撞 409（冒烟 ⑥ 验证）。
+3. 冒烟：新增 dup-guard-smoke 8/8（首发放行/窗口内拦截且不落 DSH/窗口过期放行/不同文本不限/running 守卫/并发双 POST 单执行/建任务防重），MCP 30/30、stream-hub 15/15 回归通过。
+
 ## 版本 0.9.12 变更摘要（2026-12-07）
 
 1. **browser_* 桥 MCP server 化（`/mcp` 端点，默认关闭）**：手写最小 JSON-RPC 层（零 SDK 依赖），实现 `initialize` / `ping` / `tools/list` / `tools/call`（streamable-http 纯 JSON 形态，GET 405 / 通知 202 / DELETE 关会话），任何 MCP 客户端（含 DSH dsh-mcp-client，经 headers 注入 token）可把浏览器页面操作接入为标准 MCP 工具。
