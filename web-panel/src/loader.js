@@ -2793,6 +2793,17 @@ ${assetScripts}
         clearTimeout(streamDegradeTimer);
       }
       for (const t of followTasks) streamSub(t); // 重连续订：按断点补发自愈
+    } else if (m.type === "task-offer") {
+      // MCP 任务邀请（0.9.12）：本页且空闲才跟随——认领语义，多页同 tabKey 不存在（tabKey 全局唯一），
+      // 已有任务让路；认领后走与普通任务完全一致的 pollLoop 执行链（命令领取/确认栏/进度行天然生效）
+      if (m.tabKey === tabKey && !activeTaskId && !sessionStorage.getItem("dshAiTask")) {
+        activeTaskId = m.taskId;
+        sessionStorage.setItem("dshAiTask", String(m.taskId));
+        setRunning(true);
+        setDialogHook("on");
+        setStatus("MCP 客户端已接入本页");
+        pollLoop(m.taskId);
+      }
     }
   }
   function scheduleReconnect() {
@@ -3091,6 +3102,25 @@ ${assetScripts}
     });
   }
 
+  // MCP 标签页心跳（0.9.12）：向 relay 注册本页 tabKey/url/title，供 MCP browser_list_tabs/attach 使用。
+  // 30s 一次心跳（relay 侧 60s TTL）；relay 未开 mcp.enabled 时端点 404——收到一次即永久停报（会话内不再打扰）
+  let mcpAnnounceDead = false;
+  async function announceTab() {
+    if (mcpAnnounceDead) return;
+    try {
+      await api("/tabs/announce", {
+        method: "POST",
+        body: JSON.stringify({
+          tabKey,
+          url: location.href,
+          title: String(document.title ?? "").slice(0, 120),
+        }),
+      });
+    } catch (e) {
+      if (/MCP 模式未开启|HTTP 404/.test(String(e?.message ?? e))) mcpAnnounceDead = true;
+    }
+  }
+
   // 页面刷新后恢复任务监听；relay 重启清空任务记录时，凭 sessionId 自动重挂 DSH 会话（对话本体在 DSH 侧仍在）
   // 认领（0.8.24）：dshAiTask 丢失（浏览器崩溃恢复、sessionStorage 被清、面板异常重载）下面板变空，
   // 而 relay 里本标签页（tabKey 随 sessionStorage 存活）的任务可能仍在跑——按 tabKey 向 relay 认领，
@@ -3117,6 +3147,8 @@ ${assetScripts}
     void claimTabTask(); // 异步认领不阻塞启动（SSE 推流连接先跑起来）
   }
   streamEnsure(); // SSE 推流连接（0.9.1）：孤儿卡/任务事件/命令全走推送，空闲期零请求（失败静默退避重连）
+  announceTab(); // MCP 标签页注册（0.9.12）：启动即报一次 + 30s 心跳 + 回前台补报（relay 侧 60s TTL 靠它续命）
+  setInterval(announceTab, 30_000);
   // 登记簿拉取已移到抽屉打开时（0.9.9）：启动链只剩 by-tab 认领，整页导航不再每次多打两个 registry 请求
   // 可见性联动（0.9.0）：可见即连 WS（重连后按断点续传自愈状态）；后台且无跟随任务即断连（零套接字零流量）。
   // 另保留 3s 防抖 loadSession 对账：仅 pollLoop 已死（降级/被接管后无等待者）时才整轮重载，活循环由推送重连自愈
@@ -3124,6 +3156,7 @@ ${assetScripts}
   document.addEventListener("visibilitychange", () => {
     streamSyncVisibility();
     if (document.visibilityState !== "visible") return;
+    announceTab(); // 回前台补一次心跳：后台标签页 setInterval 被节流，TTL 可能已过期
     if (Date.now() - wakeAt < 3000) return;
     wakeAt = Date.now();
     const t = Number(sessionStorage.getItem("dshAiTask")) || 0;

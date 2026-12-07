@@ -102,6 +102,21 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 
 `{ "callId": "…", "outcome": "allow" | "deny" … }`；接管 DSH 原生审批弹窗。
 
+## MCP server（0.9.12+，`mcp.enabled` 开启时）
+
+把 browser_* 桥暴露为标准 MCP server（streamable-http 纯 JSON 形态：请求级 `application/json` 响应，无 SSE 流）。鉴权与其余端点同一条 guard 通路（`authorization: Bearer <relay token>`，DSH dsh-mcp-client 经 headers 配置注入）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/mcp` | JSON-RPC：`initialize`（回显 protocolVersion，下发 `mcp-session-id` 响应头）/ `ping` / `tools/list` / `tools/call`；通知（无 id）回 202 |
+| GET | `/mcp` | 405（不提供 SSE 流） |
+| DELETE | `/mcp` | 关闭会话（带 `mcp-session-id` 头）：settle 挂起命令 + 摘除任务 |
+| POST | `/tabs/announce` | 面板标签页心跳 `{tabKey, url, title}`：`browser_list_tabs` 数据源，60s TTL（面板 30s 心跳续命） |
+
+- 工具清单：`browser_list_tabs` / `browser_attach`（会话管理，必在）+ 桥接工具（`mcp.tools:"safe"` 默认 6 个页面操作；`"all"` 追加 execute_js/batch/navigate；tools/call 侧二次强制校验，绕过清单直接调用同样拒绝）。
+- 会话模型：`initialize` 只建 MCP 会话（内存态）；首次 `browser_attach` 才建轻量任务绑定标签页（经 SSE `task-offer` 通知本页面板跟随执行）；30 分钟无 tools/call 且无挂起命令自动回收。
+- 会话校验：`initialize` 之后的所有请求必须携带有效 `mcp-session-id` 头，否则 404。
+
 ## 会话登记簿（0.8.12+）
 
 | 方法 | 路径 | 说明 |

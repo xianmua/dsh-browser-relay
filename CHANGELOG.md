@@ -6,6 +6,16 @@
 
 正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
 
+## 版本 0.9.12 变更摘要（2026-12-07）
+
+1. **browser_* 桥 MCP server 化（`/mcp` 端点，默认关闭）**：手写最小 JSON-RPC 层（零 SDK 依赖），实现 `initialize` / `ping` / `tools/list` / `tools/call`（streamable-http 纯 JSON 形态，GET 405 / 通知 202 / DELETE 关会话），任何 MCP 客户端（含 DSH dsh-mcp-client，经 headers 注入 token）可把浏览器页面操作接入为标准 MCP 工具。
+   - 配置开关：`mcp.enabled`（默认 **false**——DSH 插件模式原生 browser_* 已注册，两套同义工具并存只会浪费上下文与审批项）；`mcp.tools: "safe" | "all"`（safe=6 个页面操作工具默认，all 追加 execute_js/batch/navigate 高风险工具，tools/call 时二次强制校验防绕过）。
+   - 新增会话管理工具 `browser_list_tabs` / `browser_attach`：先列页再绑定（tabKey 精确或 URL 子串唯一匹配），绑定即建**轻量任务**（无 DSH 会话/回合，纯命令载体），复用既有 poll/snapshot/result 全链路与面板执行器——进度行、确认栏天然生效。
+   - 配套扩展：面板新增 `POST /tabs/announce` 标签页心跳（启动 + 30s 间隔 + 回前台补报，relay 侧 60s TTL）；SSE 推送中心新增 `task-offer` 消息，本页面板空闲时自动跟随 MCP 任务执行。
+   - 会话回收：30 分钟无 tools/call 且无挂起命令自动回收（settle 挂起命令 + 摘任务）；`DELETE /mcp` 立即清。
+   - DSH 侧接入示例（dsh-mcp-client）：transport `streamable-http`，url `http://127.0.0.1:9916/mcp`，headers 注入 `authorization: Bearer <relay token>`；工具注册名 `mcp__<serverName>__browser_click` 等。
+2. 冒烟：MCP 网关 30/30（开关/鉴权/协议版本回显/工具清单过滤/attach 建任务+offer/命令成功失败路径/会话回收），stream-hub 回归 15/15。
+
 ## 版本 0.9.11 变更摘要（2026-12-07）
 
 1. **面板珍珠白配色**：面板与历史会话抽屉背景改为暖调珍珠白（`165deg` 斜向光泽渐变 `#fcfbf8 → #f2efe7`），头部条改半透明白叠加消除接缝；消息卡/输入框/按钮保持纯白，在珍珠底上形成层次。
