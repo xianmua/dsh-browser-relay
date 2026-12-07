@@ -2342,6 +2342,14 @@ ${assetScripts}
     // 否则第二次提交会落到「停旧建新」分支建出第二个任务。斜杠命令除外：入队会把 /compact 等当续聊
     // 文本补发（DSH 不识别），必须在下方命令路由立即执行（执行中 relay 会 409 明确提示）
     if (!/^\//.test(task) && !autoFlush && (!stopBtn.hidden || submitting)) {
+      // 与执行中回合完全同文本：忽略而非排队（tjsmart「发送 2 次」另一路径——双击/双回车的第二条
+      // 进队列后回合结束被自动补发又执行一遍；排队只对「新内容」有意义，同文本重跑等回合结束再发）
+      if (task === lastSent.text) {
+        inputEl.value = "";
+        autoGrow();
+        setStatus("相同内容执行中，已忽略重复发送（回合结束后可再发）");
+        return;
+      }
       pendingQueue.push(task);
       inputEl.value = "";
       autoGrow();
