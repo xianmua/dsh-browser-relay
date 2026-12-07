@@ -89,9 +89,12 @@ export function mountPanel(init = {}) {
       .tab:hover { background: #e4e4e4; color: #555; box-shadow: 0 6px 16px rgba(0,0,0,.24); }
       .tab svg { width: 12px; height: 12px; }
       .panel {
-        /* 侧边栏式：吸顶靠右，顶边往下回 8px（上下各留 8px），高度撑满视口；仅宽度可拖拽记忆 */
-        position: fixed; top: 8px; right: 0; height: calc(100vh - 16px); width: 380px;
-        background: #fff; border-left: 1px solid rgba(0,0,0,.08);
+        /* 侧边栏式：吸顶靠右（四周回 4px 露出 4px 圆角），高度撑满视口；宽度可整条左缘拖拽记忆 */
+        position: fixed; top: 8px; right: 4px; height: calc(100vh - 16px); width: 380px;
+        border-radius: 4px;
+        /* 珍珠白：暖调柔和白底 + 极淡斜向光泽渐变（纯白消息卡/输入框在其上形成层次） */
+        background: linear-gradient(165deg, #fcfbf8 0%, #f7f4ee 55%, #f2efe7 100%);
+        border-left: 1px solid rgba(0,0,0,.08);
         box-shadow: -8px 0 24px rgba(0,0,0,.12); z-index: 2147483647;
         display: flex; flex-direction: column; font-size: 14px; color: #333; overflow: hidden;
         animation: drop .2s ease-out;
@@ -101,10 +104,16 @@ export function mountPanel(init = {}) {
         .panel { scrollbar-width: thin; scrollbar-color: #c9ccd2 transparent; }
       }
       .panel.dragging { animation: none; user-select: none; }
+      /* 左缘整边拖拽：鼠标悬停淡淡高亮提示可拖（左下角把手保留，同一套拖拽逻辑） */
+      .edge {
+        position: absolute; top: 0; bottom: 0; left: 0; width: 6px; z-index: 5;
+        cursor: ew-resize; touch-action: none; border-radius: 4px 0 0 4px;
+      }
+      .edge:hover { background: rgba(0,0,0,.05); }
       /* 左下角缩放手柄：面板锚定右上角，往左拖变宽（高度固定为全视口） */
       .grip {
         position: absolute; bottom: 0; left: 0; width: 18px; height: 18px; z-index: 5;
-        cursor: ew-resize; touch-action: none; border-radius: 0 0 0 12px;
+        cursor: ew-resize; touch-action: none; border-radius: 0 0 0 4px;
         background: repeating-linear-gradient(135deg, transparent 0 4px, #d4d4d4 4px 6px);
       }
       .grip:hover { background: repeating-linear-gradient(135deg, transparent 0 4px, #a8a8a8 4px 6px); }
@@ -120,7 +129,7 @@ export function mountPanel(init = {}) {
       .qbox, .cbox { animation: rise .22s ease-out; }
       .header {
         display: flex; align-items: center; justify-content: space-between;
-        padding: 12px 16px; background: #fafafa; border-bottom: 1px solid #f0f0f0; user-select: none;
+        padding: 12px 16px; background: rgba(255,255,255,.5); border-bottom: 1px solid #eee9df; user-select: none; /* 半透明白叠珍珠白，消除与渐变底的水印接缝 */
       }
       .title { font-size: 14px; font-weight: 600; letter-spacing: .5px; }
       .hleft { display: inline-flex; align-items: center; gap: 8px; }
@@ -161,7 +170,9 @@ export function mountPanel(init = {}) {
       .img-fallback { margin: 4px 0; padding: 6px 10px; font-size: 12px; color: #999; background: #fafafa; border: 1px dashed #ddd; border-radius: 6px; word-break: break-all; }
       .sessbox {
         /* 吸顶靠右抽屉：几何与面板一致（top 8px、高度撑满视口上下各回 8px）；从右滑入、向右收回；宽度随面板同步（showSessions 里对齐） */
-        position: fixed; top: 8px; right: 0; height: calc(100vh - 16px); width: 380px; z-index: 30; background: #fff;
+        position: fixed; top: 8px; right: 4px; height: calc(100vh - 16px); width: 380px; z-index: 30;
+        background: linear-gradient(165deg, #fcfbf8 0%, #f7f4ee 55%, #f2efe7 100%); /* 珍珠白，与面板一致 */
+        border-radius: 4px;
         border-left: 1px solid rgba(0,0,0,.08); box-shadow: -8px 0 24px rgba(0,0,0,.12);
         display: flex; flex-direction: column;
         transform: translateX(100%); visibility: hidden;
@@ -378,6 +389,7 @@ export function mountPanel(init = {}) {
     <div class="tab" title="展开 AI 助手"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg></div>
     <!-- 最小化态即顶部抽屉标签；点箭头展开右侧全高侧栏，最小化按钮收回标签 -->
     <div class="panel" hidden>
+      <div class="edge" title="拖拽调整宽度"></div>
       <div class="grip" title="拖拽调整大小"></div>
       <div class="header">
         <span class="hleft">
@@ -1135,11 +1147,19 @@ ${assetScripts}
     }, 2000);
   }
   // 挂到最后一条 md 回复下方；已有操作条不重复挂（面板刷新重放事件时也只挂一次）
-  function attachActionBar(taskId, usage) {
+  function attachActionBar(taskId, usage, retries = 15) {
     // 仅挂平铺区最后一条 md（排除已归档进折叠条的中间结果，防止复制条挂进/挂到折叠条附近）
     const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
     const target = mds[mds.length - 1];
-    if (!target || target.querySelector(".act-bar")) return;
+    if (!target) return;
+    // 渲染核心是异步产出的（React 调度 + 动态加载，后台标签页最长 2s+）：md 刚入列还是空壳，
+    // 此刻挂条会插成第一个子节点，被随后追加的内容顶到回答上方（刷新回放整批快照必现）。
+    // 等内容落地再挂，顺带保证复制按钮取到的是正文而非空串
+    if (!target.textContent.trim()) {
+      if (retries > 0) setTimeout(() => attachActionBar(taskId, usage, retries - 1), 200);
+      return;
+    }
+    if (target.querySelector(".act-bar")) return;
     const text = target.textContent; // 挂条前取纯文本供复制
     const bar = document.createElement("div");
     bar.className = "act-bar";
@@ -1695,8 +1715,7 @@ ${assetScripts}
   // ---------- 任务轮询与提交 ----------
   let activeTaskId = 0;
   let activeSessionId = "";
-  let pollSleeping = false; // 当前 pollLoop 是否已息轮（0.8.28，chat 空闲 ~20s 后停轮）
-  const lastSeqByTask = new Map(); // 各任务已处理事件序号（0.8.31）：息轮后发送消息立马拉起轮询时据此续接，不重不漏
+  const lastSeqByTask = new Map(); // 各任务已处理事件序号（0.8.31）：推送断连重连/接管时据此断点续传，不重不漏
   let cancelRequested = false; // 本地停止标志：中断 batch 循环、跳过后续命令执行
   // 当前回合起点（面板提交 → 回合结束），操作条据此显示回合耗时；sessionStorage 持久化刷新后仍可算
   let turnStartMs = Number(sessionStorage.getItem("dshAiTurnStart")) || 0;
@@ -1740,6 +1759,7 @@ ${assetScripts}
   }
   function finishTask(d) {
     const tid = activeTaskId; // resetTask 会清零，先留作反馈归属
+    followTasks.delete(tid); // 终态退出：重连不再续订该任务（残留条目无害，仅省一拍空快照）
     resetTask();
     const label = d.status === "done" ? "完成" : d.status === "cancelled" ? "已停止" : "失败";
     setStatus(d.statusText || label); // 状态栏只放状态词
@@ -1920,7 +1940,8 @@ ${assetScripts}
     sessionStorage.setItem(storeKey, v);
     if (activeSessionId) {
       const entry = loadSessionList().find((s) => s.sessionId === activeSessionId);
-      if (entry) saveSessionEntry({ ...entry, [key]: v }); // 回写会话条目，切换/回放后仍在
+      // 值没变不回写：认领/切换会话链路会重放 setSessPrompt/setSessFx，无条件保存 = 每次页面刷新都白 POST 一次登记簿（0.9.9）
+      if (entry && (entry[key] ?? "") !== v) saveSessionEntry({ ...entry, [key]: v });
     }
     return v;
   }
@@ -1957,12 +1978,17 @@ ${assetScripts}
       }).catch(() => {}); // 旧 relay 无此端点/代理模式失败 → 静默留在本机
     }, 400);
   }
-  let sessMergeInFlight = false; // 抽屉每开一次重拉一次登记簿（0.8.22）：原仅页面加载拉一次，常驻页面看不到他机新增、失败静默致列表时多时少
+  let sessMergeInFlight = false; // 每次打开会话抽屉重拉一次登记簿（0.8.22 抽屉拉取；0.9.9 起启动不再拉——
+  // 整页刷新高频的报表平台每次导航都白拉一遍，他机会话更新点开抽屉即见，常驻场景由抽屉重拉覆盖）
   async function mergeRemoteSessions() {
     if (sessMergeInFlight) return;
     sessMergeInFlight = true;
     try {
-      const d = await api("/sessions-registry");
+      // 配置了工作区时服务端过滤下发（0.9.7 可选 ?ws=）：减包体/减跨区暴露；不带参数回全量（旧 relay 兼容，
+      // 服务端不认参数也照常全量，渲染层过滤兜底）。未配置工作区保持全量拉取（清空配置可见全部的口径不变）
+      const cfg = await readCfg();
+      const ws = String(resolveWs(cfg) || "").trim();
+      const d = await api(`/sessions-registry${ws ? `?ws=${encodeURIComponent(ws)}` : ""}`);
       if (!Array.isArray(d?.sessions)) return;
       const byId = new Map(loadSessionList().map((s) => [s.sessionId, s]));
       let changed = false;
@@ -1994,14 +2020,27 @@ ${assetScripts}
   function hideSessions() {
     sessboxEl.classList.remove("show");
   }
-  function renderSessions() {
+  // 当前页面应使用的会话工作区：workspaceMap 按路由命中目录，否则单路径配置（空=不分组）
+  function resolveWs(cfg) {
+    return cfg.workspaceMap
+      ? (matchRoute(cfg.workspaceMap, normalizeLoc(location.pathname, location.hash)) ?? cfg.workspace)
+      : cfg.workspace;
+  }
+  let sessRenderSeq = 0; // 渲染序号：renderSessions 已异步化（readCfg 取当前工作区），防两轮渲染交错重复追加
+  async function renderSessions() {
     // 仅重绘列表（抽屉保持打开）；开合由 toggleSessions 负责——删除后调它会因「已打开」而误收抽屉
+    const seq = ++sessRenderSeq;
+    const cfg = await readCfg();
+    if (seq !== sessRenderSeq) return; // 期间又触发了新一轮渲染：本轮放弃
     sessListEl.replaceChildren();
-    const list = loadSessionList();
+    const ws = String(resolveWs(cfg) || "").trim();
+    // 工作空间隔离（0.9.4）：配置了工作区时只显示同工作区会话——登记簿是全量共享的，
+    // 不在渲染层过滤就会把他机/其他模块空间的会话全部列出来；未配置工作区保持全量可见（旧条目无 ws 标记仅在此可见）
+    const list = loadSessionList().filter((s) => !ws || (s.ws || "") === ws);
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "empty";
-      empty.textContent = "暂无历史会话（发起任务后自动记录）";
+      empty.textContent = ws ? "当前工作空间暂无历史会话" : "暂无历史会话（发起任务后自动记录）";
       sessListEl.appendChild(empty);
     }
     for (const entry of list) {
@@ -2058,8 +2097,9 @@ ${assetScripts}
       const d = await api(
         `/task/${entry.taskId}/history?sessionId=${encodeURIComponent(entry.sessionId)}&tab=${encodeURIComponent(tabKey)}`,
       );
-      entry.taskId = d.taskId; // relay 重启后重挂，taskId 可能变化，回写列表
-      saveSessionEntry(entry);
+      const rebound = entry.taskId !== d.taskId; // relay 重启后重挂，taskId 可能变化，需回写列表
+      entry.taskId = d.taskId;
+      if (rebound) saveSessionEntry(entry); // 未重挂不回写：每次切会话/启动认领都 POST 登记簿纯属浪费（0.9.9）
       activeTaskId = d.taskId;
       activeSessionId = entry.sessionId;
       setSessPrompt(entry.prompt || ""); // 会话级 prompt 随会话切换
@@ -2146,43 +2186,52 @@ ${assetScripts}
   let pollGen = 0; // 轮询代际：新轮询启动后旧的自行退出（防双循环重复轮询）
   async function pollLoop(taskId, startAfter = 0) {
     const myGen = ++pollGen;
-    pollSleeping = false; // 活跃循环在跑（接管/续接即复位，visibilitychange 唤醒判断依据）
+    snapWaiters.get(taskId)?.resolve(null); // 唤醒旧循环使其看到代际失效退出（新循环接管）
     let after = startAfter;
     let wasRunning = null; // chat 模式运行态变化检测（避免每轮重复切 hook）
     let procCollapsed = false; // 本回合过程步骤是否已折叠（终态折一次，新回合重置）
-    let idleMs = 800; // chat 空闲轮询间隔（无动静翻倍退避至 4s，有动静恢复 800ms）
-    let idleCount = 0; // 连续空闲拍数（4s 档累计满 5 拍息轮，0.8.28）
-    let netDownSince = 0; // 网络断连起点（0=连接正常）：瞬时抖动静默重试，不再一断就红字报错吓用户
+    let d = null; // 当前待处理快照（null=等待下一拍推送）
+    let firstPoll = true;
     try {
       while (true) {
         if (myGen !== pollGen) return;
-        let d;
-        try {
-          d = await api(
-            `/task/${taskId}/poll?after=${after}&tab=${encodeURIComponent(tabKey)}`,
-          );
-        } catch (e) {
-          if (!/fetch|network|failed/i.test(String(e?.message ?? e))) throw e; // 非网络错误照旧上抛
-          if (!netDownSince) {
-            netDownSince = Date.now();
-            setStatus("与本地助手连接中断，重连中…");
+        if (!d) {
+          if (firstPoll) {
+            // 首拍保留 HTTP poll：沿用 404（任务随 relay 重启失效）/403（tabKey 不匹配）的既有降级语义——推送快照不带这些错误
+            firstPoll = false;
+            let netDownSince = 0;
+            while (true) {
+              if (myGen !== pollGen) return;
+              try {
+                d = await api(
+                  `/task/${taskId}/poll?after=${after}&tab=${encodeURIComponent(tabKey)}`,
+                );
+                break;
+              } catch (e) {
+                if (!/fetch|network|failed/i.test(String(e?.message ?? e))) throw e; // 非网络错误照旧上抛
+                if (!netDownSince) {
+                  netDownSince = Date.now();
+                  setStatus("与本地助手连接中断，重连中…");
+                }
+                if (Date.now() - netDownSince > 60000) {
+                  // 超过 1 分钟仍连不上才降级：文案平静可操作，不再显示英文 NetworkError
+                  resetTask();
+                  addStep(
+                    "与本地助手（relay）断开超过 1 分钟，已停止监听。请确认 DSH web 服务正在运行，之后可在「历史会话」中切回本会话继续。",
+                    "warn", // 告警橙而非错误红：断连可恢复，不是任务失败
+                  );
+                  setStatus("本地助手连接断开");
+                  return;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+              }
+            }
+            streamSub(taskId); // 首拍成功 → 订阅 SSE 推送（后续零 HTTP 轮询）
+          } else {
+            d = await nextSnapshot(taskId, myGen); // 阻塞等下一拍推送（0.9.0 起无任何轮询请求）
+            if (myGen !== pollGen) return;
+            if (!d) continue; // 代际失效唤醒（新循环已接管），静默退出
           }
-          if (Date.now() - netDownSince > 60000) {
-            // 超过 1 分钟仍连不上才降级：文案平静可操作，不再显示英文 NetworkError
-            resetTask();
-            addStep(
-              "与本地助手（relay）断开超过 1 分钟，已停止监听。请确认 DSH web 服务正在运行，之后可在「历史会话」中切回本会话继续。",
-              "warn", // 告警橙而非错误红：断连可恢复，不是任务失败
-            );
-            setStatus("本地助手连接断开");
-            return;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-          continue;
-        }
-        if (netDownSince) {
-          netDownSince = 0; // 重连成功：恢复状态栏（任务绑定未清，无缝续接）
-          setStatus(d.statusText || "对话中（可继续输入）");
         }
         for (const ev of d.events ?? []) {
           if (ev.user)
@@ -2194,7 +2243,7 @@ ${assetScripts}
           }
           after = Math.max(after, ev.seq);
         }
-        lastSeqByTask.set(taskId, after); // 息轮后发送消息立马拉起轮询时的续接点（0.8.31）
+        lastSeqByTask.set(taskId, after); // 推送断连重连/接管续接点（0.8.31）
         if (d.statusText) {
           setStatus(d.statusText);
           // 回合终态（已完成/已失败/任务失败/会话模式回合结束）：把本轮过程步骤收进折叠条，对齐 DSH web UI；新回合开始时重置
@@ -2219,14 +2268,15 @@ ${assetScripts}
             // 404「命令不存在或已结束」属预期竞态：命令执行期间回合已收尾（终态收敛/停止/兜底），
             // relay 已 settle 命令，迟到的结果无人消费，静默丢弃即可——不红字报错、不中断轮询
           }
-          continue;
+          d = null;
+          continue; // 等下一拍推送（命令结果回报后的新事件/新命令由 relay 主动推）
         }
         if (d.approval) showApproval(d.approval);
-        else if (qboxEl.dataset.src !== "ask") hideApproval(); // 孤儿卡（/ask 轮询渲染）不归任务管：不误收
+        else if (qboxEl.dataset.src !== "ask") hideApproval(); // 孤儿卡（SSE asks 通道渲染）不归任务管：不误收
         if (d.question) showQuestion(d.question);
         else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1" && qboxEl.dataset.src !== "ask") hideQuestion();
         if (d.chat) {
-          // 会话模式：常驻不终态；回合中禁输入显示停止，空闲恢复输入并放慢轮询（relay 对 chat 空闲立即返回）
+          // 会话模式：常驻不终态；回合中禁输入显示停止，空闲恢复输入（0.9.0 起空闲期推送零流量，无需退避/息轮）
           chatMode = true;
           const r = d.status === "running";
           if (wasRunning !== r) {
@@ -2243,49 +2293,55 @@ ${assetScripts}
               closeLeftoverPoppers(); // 顺手收掉回合残留下拉浮层（仅切换拍一次，不动用户手开的下拉）
             }
           }
-          // 会话模式回合结束不走 finishTask/resetTask（任务常驻），空闲期每次 poll 清索引标注（防切换拍漏清）
+          // 会话模式回合结束不走 finishTask/resetTask（任务常驻），空闲拍清索引标注（防切换拍漏清）
           if (!r) clearHighlights();
-          // 空闲退避：运行中/有新事件/命令/提问/审批 → 保持 800ms 快轮询；持续空闲 → 800ms 翻倍至 4s 封顶，
-          // 空闲约 20s 后干脆停轮（0.8.28）：chat 态权威收敛已由 relay agent.status 保证，浏览器侧长息轮询
-          // 只剩代理流量成本；恢复时机=发消息/切会话/回到本标签页（visibilitychange 重新 loadSession 续接）。
-          // 注意 running 态绝不停轮：浏览器是命令执行器，poll 停了命令无人执行任务会卡死
-          idleMs =
-            r || (d.events?.length ?? 0) > 0 || d.command || d.question || d.approval
-              ? 800
-              : Math.min(idleMs * 2, 4000);
-          if (!r) {
-            idleCount = idleMs >= 4000 ? idleCount + 1 : 0;
-            if (idleCount >= 5) {
-              pollSleeping = true; // 已息轮：visibilitychange 唤醒时才恢复
-              return; // 4s×5≈20s 持续空闲：息轮，留状态栏「对话中（可继续输入）」
-            }
-            await new Promise((resolve) => setTimeout(resolve, idleMs));
-          } else idleCount = 0;
-          continue;
+          d = null;
+          continue; // 空闲期无限等下一拍推送（原 800ms~4s 退避与 20s 息轮已随轮询删除）
         }
         if (d.status !== "running") {
           finishTask(d);
           return;
         }
+        d = null; // running 非 chat：等下一拍推送
       }
     } catch (e) {
       // 任务记录随 relay 重启清空：恢复监听撞 404 属预期场景，优雅降级而非红错；
       // 仅当轮询的仍是当前绑定任务才降级（续聊自动重挂后旧循环已被新 pollLoop 接管，静默退出即可）
+      followTasks.delete(taskId);
       if (TASK_GONE_RE.test(String(e?.message ?? e))) {
         if (taskId === activeTaskId) taskGone();
       } else halt(e);
+    } finally {
+      // 焦点已离开本任务：退订防僵尸推送积压；同任务重入（接管重拉等）不退订——退订与新一轮 sub 存在乱序竞态
+      if (activeTaskId !== taskId) {
+        followTasks.delete(taskId);
+        pendingSnapshots.delete(taskId);
+        streamUnsub(taskId);
+      }
     }
   }
 
   let chatMode = false; // 会话模式：当前任务为 relay 常驻 chat，输入走 /task/:id/message 续聊
+  let lastSent = { text: "", ts: 0 }; // 防误触双发：同一文本短时间内只认第一次
+  let submitting = false; // 提交链路在途：run() 到任务真正建出/回合提交有一串 await（readCfg/附件/POST /task，经代理链可能 >800ms），
+  // 此窗口 stopBtn 尚未亮起、800ms 防抖可能已过期——双击/双回车会全绕过建出第二个任务（双气泡双执行条，tjsmart 实测复发）
   async function run() {
     let task = inputEl.value.trim();
     if (!task && attach.length) task = "请查看附件内容并处理"; // 纯附件发送：给 agent 一句指令
     if (!task) return;
-    // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发；斜杠命令除外——
-    // 入队会把 /compact 等当续聊文本补发（DSH 不识别），必须在下方命令路由立即执行（执行中 relay 会 409 明确提示）
-    if (!/^\//.test(task) && !autoFlush && !stopBtn.hidden && chatMode && activeTaskId) {
-      // 执行中提交：进待发送队列（chip 可撤回），本回合结束自动补发
+    // 同文本重复提交只认第一次：800ms 防抖；提交在途期间不设时限全程忽略
+    if (!/^\//.test(task) && !autoFlush && task === lastSent.text && (Date.now() - lastSent.ts < 800 || submitting)) {
+      inputEl.value = "";
+      autoGrow();
+      setStatus("相同内容刚已提交，已忽略这次重复发送");
+      return;
+    }
+    lastSent = { text: task, ts: Date.now() };
+    // 执行中/提交在途：一律进待发送队列（chip 可撤回，↑ 可插队立即发），回合结束自动补发；
+    // 不再要求 stopBtn 已亮——建任务 RTT 窗口内（stopBtn 未亮、activeTaskId 还是旧值/空）同样入队，
+    // 否则第二次提交会落到「停旧建新」分支建出第二个任务。斜杠命令除外：入队会把 /compact 等当续聊
+    // 文本补发（DSH 不识别），必须在下方命令路由立即执行（执行中 relay 会 409 明确提示）
+    if (!/^\//.test(task) && !autoFlush && (!stopBtn.hidden || submitting)) {
       pendingQueue.push(task);
       inputEl.value = "";
       autoGrow();
@@ -2295,6 +2351,14 @@ ${assetScripts}
     }
     inputEl.value = "";
     autoGrow();
+    submitting = true;
+    try {
+      await runSubmit(task);
+    } finally {
+      submitting = false;
+    }
+  }
+  async function runSubmit(task) {
     // 「记住：xxx」→ 存本页经验，不执行任务
     const memo = task.match(/^记住[：:]\s*(.+)$/);
     if (memo) {
@@ -2361,9 +2425,10 @@ ${assetScripts}
         turnStartMs = Date.now(); // 续聊新回合起点（操作条据此显示回合耗时）
         sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
         setRunning(true);
-        // 息轮后发送：立马拉起轮询从已处理末尾续接（0.8.31——息轮方案回归修复，此前只能等切页/切标签才恢复跟随）
-        pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0);
-        // 气泡由 relay 的 user 事件经 poll 回显（刷新重放也能恢复），本地不重复画
+        // 循环已死（降级/被接管后无等待者）才重拉；活循环由 SSE 推送直接驱动（0.9.0）
+        if (!snapWaiters.has(activeTaskId))
+          pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0);
+        // 气泡由 relay 的 user 事件经推送回显（刷新重放也能恢复），本地不重复画
         setStatus("已提交，DSH agent 执行中");
       } catch (e) {
         // 状态分裂兜底（如刚切回会话、首轮 poll 还没带回 running 态）：面板认为空闲但 relay 回合仍在——
@@ -2380,7 +2445,8 @@ ${assetScripts}
             sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
             setRunning(true);
             setStatus("已提交，DSH agent 执行中");
-            pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0); // 息轮回归修复（0.8.31）
+            if (!snapWaiters.has(activeTaskId))
+              pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0); // 循环已死才重拉（0.9.0 起活循环由推送驱动）
             return;
           } catch (e2) {
             e = e2; // 重发仍失败：落入下方通用错误处理
@@ -2423,9 +2489,7 @@ ${assetScripts}
       const { customPrompt, aiLevel, workspace, workspaceMap } = await readCfg();
       // 多工作空间路由映射：发起任务那一刻按当前路由命中目录；未命中保持原值
       // （JSON 命中后 readCfg 已把 workspace 置空，未命中即空串回退，语义与无映射一致）
-      const ws = workspaceMap
-        ? (matchRoute(workspaceMap, normalizeLoc(location.pathname, location.hash)) ?? workspace)
-        : workspace;
+      const ws = resolveWs({ workspace, workspaceMap });
       const att = await flushAttachments(null);
       if (att === null) return; // 附件上传失败：预览条保留，不提交
       const d = await api("/task", {
@@ -2444,7 +2508,7 @@ ${assetScripts}
       activeTaskId = d.taskId;
       activeSessionId = d.sessionId;
       sessionStorage.setItem("dshAiTask", String(d.taskId));
-      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), prompt: sessPrompt, fx: sessFx, ts: Date.now() }); // 存 200 字符，列表行只显示前 10、悬停提示全文
+      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), prompt: sessPrompt, fx: sessFx, ts: Date.now(), ws: ws || "" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）
       cancelRequested = false;
       setRunning(true);
       setDialogHook("on");
@@ -2490,7 +2554,7 @@ ${assetScripts}
     if (qCallId === q.callId) return; // 同一问题已渲染（poll 幂等）
     qCallId = q.callId;
     qboxEl.replaceChildren();
-    if (opts.source) qboxEl.dataset.src = "ask"; // 孤儿卡标记：任务 poll 不误收、askLoop 据此让路任务卡
+    if (opts.source) qboxEl.dataset.src = "ask"; // 孤儿卡标记：任务快照不误收、SSE asks 通道据此让路任务卡
     else delete qboxEl.dataset.src; // 任务卡覆盖孤儿卡时清标记，hide 守卫按来源放行
     const picks = q.questions.map(() => new Set()); // 每问已选项
     const inputs = [];
@@ -2652,44 +2716,169 @@ ${assetScripts}
     qboxEl.hidden = false;
   }
 
-  // ---------- 孤儿卡轮询：DSH 自发会话（未绑定面板任务）的提问/审批，面板在线时托管作答 ----------
-  // 0.8.19 起改短轮询：relay /ask/poll 立即返回当前快照不挂连接，本侧空拍 3s 节流。
-  // 此前 25s 长轮询常驻占用浏览器同域连接配额（HTTP/1.1 每域 6 条），面板与业务页同域部署时拖慢整站
-  async function askLoop() {
-    while (true) {
-      // 标签页不可见时暂停心跳（0.8.29）：后台标签不弹卡也没人看，省掉后台标签的常驻请求；
-      // 切回可见立即拉一拍（提问/审批卡最迟切回瞬间出现）
-      if (document.visibilityState !== "visible") {
-        await new Promise((r) => setTimeout(r, 1000));
-        continue;
+  // ---------- SSE 推流（0.9.1）：单条 HTTP 流式连接多路复用，彻底替代 /ask/poll 心跳与 /task/poll 长轮询 ----------
+  // 0.9.0 曾用 WebSocket，但业务代理链普遍剥 Upgrade 头（wss 握手 404）；SSE 与现有 API 同路径，零代理配置兼容。
+  // 孤儿卡/任务事件/命令全部由 relay 主动推送，对齐 DSH 官方「pending 注册表 + 连接即重放」：
+  // 重连后按断点（lastSeqByTask）补发，不丢事件；空闲期零请求，后台标签零套接字
+  let streamCtrl = null; // 当前 SSE 连接的 AbortController（null=未连接）
+  let streamOpening = false;
+  let streamClientId = ""; // ready 下发的连接标识：上行订阅（POST /stream/sub）凭此关联到本 SSE 连接
+  let streamBackoff = 500; // 重连退避 500ms×2ⁿ 封顶 10s（对齐 DSH 官方 connection 退避策略），连上复位
+  let streamDownSince = 0; // 断连起点（0=连接正常）：>60s 走原 pollLoop 降级语义
+  let streamDegradeTimer = 0;
+  const snapWaiters = new Map(); // taskId -> { resolve, gen }：pollLoop 阻塞等下一拍推送
+  const followTasks = new Set(); // 已订阅任务（含活跃 pollLoop）：ready 重连统一续订，不重复发 sub
+  // taskId -> 快照帧队列：无等待者期间到达的帧排队（每帧是相对服务端断点的增量，必须逐帧消费不能覆盖合并，否则丢中间增量）
+  const pendingSnapshots = new Map();
+
+  // 上行订阅走无状态 HTTP（SSE 单向下行）；断点续传：服务端按 after 补发之后全量，不重不漏
+  function streamSub(taskId) {
+    followTasks.add(taskId);
+    if (streamCtrl)
+      api("/stream/sub", {
+        method: "POST",
+        body: JSON.stringify({
+          clientId: streamClientId,
+          taskId,
+          after: lastSeqByTask.get(taskId) ?? 0,
+        }),
+      }).catch(() => {}); // 失败静默（连接刚断等）：重连后 ready 续订兜底
+  }
+  // 上行退订：循环退出且焦点已离开该任务时调用，防僵尸订阅推送无限积压（幂等，连接不存在也成功）
+  function streamUnsub(taskId) {
+    if (streamCtrl)
+      api("/stream/unsub", {
+        method: "POST",
+        body: JSON.stringify({ clientId: streamClientId, taskId }),
+      }).catch(() => {});
+  }
+  // 渲染孤儿卡（形状与原 /ask/poll 快照一致）：任务绑定卡显示中让路不渲染不收卡，条目留在 relay 池下拍再取
+  function renderAsks(m) {
+    if (!qboxEl.hidden && qboxEl.dataset.src !== "ask") return;
+    if (m.approval)
+      showApproval(m.approval, { answerUrl: "/ask/approval", source: m.approval.sessionId });
+    else hideApproval();
+    // 审批优先于提问：同拍都有时只渲染审批卡，提问留池下拍再取
+    if (m.question && !m.approval)
+      showQuestion(m.question, { answerUrl: "/ask/answer", source: m.question.sessionId });
+    else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
+  }
+  function streamDispatch(m) {
+    if (m.type === "snapshot") {
+      const w = snapWaiters.get(m.taskId);
+      if (w) {
+        snapWaiters.delete(m.taskId);
+        w.resolve(m);
+      } else {
+        // 无等待者（循环正在处理上一拍）：入队——循环下一拍优先消费，不再需要按拍重发订阅
+        //（0.9.1~0.9.3 的按拍 sub 是自激请求风暴：sub→必回快照→空转→再 sub→…）
+        let q = pendingSnapshots.get(m.taskId);
+        if (!q) pendingSnapshots.set(m.taskId, (q = []));
+        if (q.length > 64) {
+          // 僵尸订阅兜底：循环已死且焦点仍在（接管等场景）无人消费——清队退订自愈，历史切回时会重新订阅
+          pendingSnapshots.delete(m.taskId);
+          followTasks.delete(m.taskId);
+          streamUnsub(m.taskId);
+          return;
+        }
+        q.push(m);
       }
-      // 任务轮询活跃期间完全停发 ask/poll（0.8.30）：任务 poll 自带 question/approval 下发，
-      // 运行期 ask 心跳纯冗余；任务息轮/无绑定时才以 10s 慢拍兜孤儿卡（无任务绑定会话的提问）。
-      // 可见前台空闲期请求量 3s 一拍 → 10s 一拍，运行期归零
-      if (activeTaskId && !pollSleeping) {
-        await new Promise((r) => setTimeout(r, 3000));
-        continue;
+    } else if (m.type === "asks") {
+      renderAsks(m);
+    } else if (m.type === "ready") {
+      streamClientId = m.clientId || "";
+      streamBackoff = 500; // 连上复位退避
+      if (streamDownSince) {
+        streamDownSince = 0; // 重连成功：状态栏由随后快照的 statusText 刷新（续订即回一拍）
+        clearTimeout(streamDegradeTimer);
       }
-      let d;
-      try {
-        d = await api("/ask/poll");
-      } catch {
-        await new Promise((r) => setTimeout(r, 3000)); // relay 未启动/网络抖动：静默退避重试，不打扰页面
-        continue;
+      for (const t of followTasks) streamSub(t); // 重连续订：按断点补发自愈
+    }
+  }
+  function scheduleReconnect() {
+    if (streamCtrl || streamOpening) return;
+    const need = document.visibilityState === "visible" || followTasks.size > 0;
+    if (!need) return; // 后台且无跟随任务：不开连（零连接零流量）
+    if (followTasks.size && !streamDownSince) {
+      streamDownSince = Date.now();
+      setStatus("与本地助手连接中断，重连中…"); // 静默退避重连，不用错误红
+      streamDegradeTimer = setTimeout(() => {
+        if (!streamDownSince || streamCtrl) return;
+        // >60s 仍连不上：对齐原 pollLoop 断连降级（告警黄非错误红；DSH 会话本体仍在，可从历史会话切回）
+        streamDownSince = 0;
+        pollGen++; // 令所有活跃 pollLoop 失效
+        for (const w of snapWaiters.values()) w.resolve(null);
+        snapWaiters.clear();
+        followTasks.clear();
+        pendingSnapshots.clear();
+        resetTask();
+        addStep(
+          "与本地助手（relay）断开超过 1 分钟，已停止监听。请确认 DSH web 服务正在运行，之后可在「历史会话」中切回本会话继续。",
+          "warn",
+        );
+        setStatus("本地助手连接断开");
+      }, 60000);
+    }
+    setTimeout(() => void streamEnsure(), streamBackoff);
+    streamBackoff = Math.min(streamBackoff * 2, 10000);
+  }
+  async function streamEnsure() {
+    if (streamCtrl || streamOpening) return;
+    if (document.visibilityState !== "visible" && !followTasks.size) return; // 后台零连接
+    streamOpening = true;
+    let aborted = false;
+    try {
+      const cfg = await readCfg();
+      relayBase = cfg.baseURL; // 与 api() 同源维护（GenUI iframe runtime 地址引用依赖）
+      streamCtrl = new AbortController();
+      // token 留空 = 代理鉴权模式：凭据由业务代理统一注入请求头（authorization），前端不暴露口令
+      const resp = await fetch(`${cfg.baseURL}/stream`, {
+        headers: cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {},
+        signal: streamCtrl.signal,
+      });
+      if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`); // → 退避重连
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const line = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) continue; // 心跳注释行（: ping）等无 data 帧
+          try {
+            streamDispatch(JSON.parse(line.slice(6)));
+          } catch {
+            /* 坏帧忽略 */
+          }
+        }
       }
-      // 任务绑定卡显示中：本轮让路不渲染不收卡（孤儿条目留在 relay 池里，下轮再取，不丢失）
-      if (!qboxEl.hidden && qboxEl.dataset.src !== "ask") {
-        await new Promise((r) => setTimeout(r, 3000));
-        continue;
-      }
-      if (d.approval)
-        showApproval(d.approval, { answerUrl: "/ask/approval", source: d.approval.sessionId });
-      else hideApproval();
-      // 审批优先于提问：同拍都有时只渲染审批卡，提问留池下轮再取
-      if (d.question && !d.approval)
-        showQuestion(d.question, { answerUrl: "/ask/answer", source: d.question.sessionId });
-      else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
-      await new Promise((r) => setTimeout(r, 10000)); // 空拍节流（0.8.30 起 10s 慢拍：走到这里必是任务息轮/无绑定的兜孤儿卡模式）
+    } catch {
+      /* 正常关闭/网络断/主动 abort 都走这里 */
+    }
+    aborted = streamCtrl?.signal.aborted === true;
+    streamCtrl = null;
+    streamClientId = "";
+    streamOpening = false;
+    if (!aborted) scheduleReconnect(); // 主动断（visibility 联动）不重连，切回可见时再连
+  }
+  function nextSnapshot(taskId, myGen) {
+    // 订阅一次长效生效（0.9.4）：仅在任务首次跟随时发一次 sub POST；后续快照全部由服务端变化时主动推送，
+    // 到达时无等待者就进缓冲下拍消费——按拍重发 sub 会自激成请求风暴（sub→必回快照→空转→再 sub，0.9.1~0.9.3 实际事故）
+    if (!followTasks.has(taskId)) streamSub(taskId);
+    const q = pendingSnapshots.get(taskId);
+    if (q?.length) return Promise.resolve(q.shift()); // 消费排队帧：零请求零等待
+    return new Promise((resolve) => snapWaiters.set(taskId, { resolve, gen: myGen }));
+  }
+  function streamSyncVisibility() {
+    if (document.visibilityState === "visible") return void streamEnsure();
+    if (!followTasks.size && streamCtrl) {
+      // 后台且无跟随任务：断流（零套接字零流量）；跟随任务运行中必须保持——浏览器是命令执行器，断连命令无人执行任务卡死
+      streamCtrl.abort();
     }
   }
 
@@ -2838,6 +3027,7 @@ ${assetScripts}
     window.addEventListener("mouseup", onUp, true);
   };
   $(".grip").addEventListener("mousedown", startDrag);
+  $(".edge").addEventListener("mousedown", startDrag); // 左缘整边同套拖拽（往左拖变宽）
 
   const tab = $(".tab");
   // 停靠标签：默认右下角，可上下拖动（范围限制在页面内），位置 localStorage 记忆；拖动后松手不触发展开
@@ -2924,18 +3114,19 @@ ${assetScripts}
     pollLoop(savedTask);
   } else {
     setStatus("空闲");
-    void claimTabTask(); // 异步认领不阻塞启动（askLoop 常驻轮询先跑起来）
+    void claimTabTask(); // 异步认领不阻塞启动（SSE 推流连接先跑起来）
   }
-  askLoop(); // 孤儿卡常驻轮询：与任务绑定解耦，relay 配置就绪即开跑（失败静默重试）
-  void mergeRemoteSessions(); // 启动拉取一次 relay 会话登记簿（0.8.12；0.8.15 起从 api() 挪出——原位置与 api 互递归致 OOM）
-  // 息轮唤醒（0.8.28）：chat 空闲 ~20s 轮询已停，用户切回本标签页时重新 loadSession——按 relay 真实状态
-  // 恢复（执行中跟随/空闲续聊）并从历史末尾续接轮询。防抖：3s 内只触发一次
+  streamEnsure(); // SSE 推流连接（0.9.1）：孤儿卡/任务事件/命令全走推送，空闲期零请求（失败静默退避重连）
+  // 登记簿拉取已移到抽屉打开时（0.9.9）：启动链只剩 by-tab 认领，整页导航不再每次多打两个 registry 请求
+  // 可见性联动（0.9.0）：可见即连 WS（重连后按断点续传自愈状态）；后台且无跟随任务即断连（零套接字零流量）。
+  // 另保留 3s 防抖 loadSession 对账：仅 pollLoop 已死（降级/被接管后无等待者）时才整轮重载，活循环由推送重连自愈
   let wakeAt = 0;
   document.addEventListener("visibilitychange", () => {
+    streamSyncVisibility();
     if (document.visibilityState !== "visible") return;
     if (Date.now() - wakeAt < 3000) return;
     wakeAt = Date.now();
     const t = Number(sessionStorage.getItem("dshAiTask")) || 0;
-    if (t && pollSleeping) void loadSession({ taskId: t, sessionId: activeSessionId });
+    if (t && !snapWaiters.has(t)) void loadSession({ taskId: t, sessionId: activeSessionId });
   });
 } // mountPanel
