@@ -2234,6 +2234,7 @@ ${assetScripts}
           }
         }
         for (const ev of d.events ?? []) {
+          if (ev.seq <= after) continue; // seq 去重：SSE 订阅快照（after=0 补发全量）与 HTTP 首拍重叠，已渲染事件跳过（防首条气泡渲染 2 次）
           if (ev.user)
             addUserBubble(ev.text); // 用户消息统一由 relay 事件回显（本地发送不重复画）
           else addStep(ev.text, false, ev.md);
@@ -2485,12 +2486,11 @@ ${assetScripts}
       return;
     }
     if (stepsEl.childNodes.length) {
-      // 新任务开新视图：清空上一任务对话（0.9.16）。原堆叠+「── 新任务 ──」分隔线易被误读为同文本双发
-      // （QAS 实例：停止旧任务后重发同文本，两条气泡堆叠看起来像发了两次）；上文仍可从会话列表回放
-      if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el);
-      stepsEl.replaceChildren();
-      pendingQueue.length = 0; // 排队内容属于上一个会话，一并丢弃（与切会话语义一致）
-      renderPending();
+      // 上一任务对话保留堆叠，分隔线标示新任务起点（与 DSH 一致）；上文仍可从会话列表回放
+      const sep = document.createElement("div");
+      sep.className = "divider";
+      sep.textContent = "── 新任务 ──";
+      stepsEl.appendChild(sep);
     }
     clearHighlights(); // 兜底清掉上一任务可能残留的索引标注（首条气泡由 relay 的 user 事件经 poll 回显，刷新/切会话回放不丢）
     turnStartMs = Date.now(); // 新任务回合起点（操作条据此显示回合耗时）
@@ -2918,7 +2918,10 @@ ${assetScripts}
       }
     }, 3000);
     try {
-      await api("/task/cancel", { method: "POST", body: JSON.stringify({ taskId }) });
+      const r = await api("/task/cancel", { method: "POST", body: JSON.stringify({ taskId }) });
+      // relay 停止即转会话模式（chat=true/status=chat）：面板立即绑定续聊态，不等下一拍快照——
+      // 否则快照到达前重发会落进新任务分支（新建会话，与 DSH「停止后续聊」行为不符）
+      if (r?.status === "chat") chatMode = true;
     } catch (e) {
       setStatus(`停止失败：${e.message}`);
     }
