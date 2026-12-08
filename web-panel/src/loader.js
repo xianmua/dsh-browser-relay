@@ -2485,10 +2485,12 @@ ${assetScripts}
       return;
     }
     if (stepsEl.childNodes.length) {
-      const sep = document.createElement("div");
-      sep.className = "divider";
-      sep.textContent = "── 新任务 ──";
-      stepsEl.appendChild(sep);
+      // 新任务开新视图：清空上一任务对话（0.9.16）。原堆叠+「── 新任务 ──」分隔线易被误读为同文本双发
+      // （QAS 实例：停止旧任务后重发同文本，两条气泡堆叠看起来像发了两次）；上文仍可从会话列表回放
+      if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el);
+      stepsEl.replaceChildren();
+      pendingQueue.length = 0; // 排队内容属于上一个会话，一并丢弃（与切会话语义一致）
+      renderPending();
     }
     clearHighlights(); // 兜底清掉上一任务可能残留的索引标注（首条气泡由 relay 的 user 事件经 poll 回显，刷新/切会话回放不丢）
     turnStartMs = Date.now(); // 新任务回合起点（操作条据此显示回合耗时）
