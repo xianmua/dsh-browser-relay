@@ -1668,6 +1668,34 @@ ${assetScripts}
     return lines.length ? `\n⚠️ 拦截到原生弹窗：${lines.join("；")}` : "";
   }
 
+  // 命令结果缓存（0.9.18）：命令投递是至少一次语义（回传才结算，重连/对账的快照会重发未结算命令），
+  // 页面侧按 commandId 去重——重复投递不再执行（点击/提交类命令防重复触发真副作用），
+  // 直接回传缓存结果：命令未结算则正常结算，已结算（404/410）则由 result POST 的 catch 静默丢弃。
+  // sessionStorage 存活跨页面导航（tabKey 同源）；隐私模式不可用时退化为不去重，行为同旧版
+  const CMD_CACHE_KEY = "dshAiCmdCache";
+  const CMD_CACHE_CAP = 50; // 只留最近 N 条：命令都是回合内短生命周期，防长会话无限膨胀
+  function cmdCacheGet(id) {
+    try {
+      const m = JSON.parse(sessionStorage.getItem(CMD_CACHE_KEY) || "{}");
+      return m[id]?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function cmdCacheSet(id, value) {
+    try {
+      const m = JSON.parse(sessionStorage.getItem(CMD_CACHE_KEY) || "{}");
+      m[id] = { value, at: Date.now() };
+      const entries = Object.entries(m);
+      if (entries.length > CMD_CACHE_CAP)
+        for (const [k] of entries.sort((a, b) => a[1].at - b[1].at).slice(0, entries.length - CMD_CACHE_CAP))
+          delete m[k];
+      sessionStorage.setItem(CMD_CACHE_KEY, JSON.stringify(m));
+    } catch {
+      /* 忽略：存不下就不去重 */
+    }
+  }
+
   async function executeCommand(cmd) {
     const mark = dialogLog.length;
     const r = await executeCommandInner(cmd);
@@ -2256,18 +2284,27 @@ ${assetScripts}
           } else if (!done) procCollapsed = false;
         }
         if (d.command) {
-          // 已请求停止：不再执行，回传占位结果（relay 侧 cancel 已 settle，此为兜底）后等终态
-          const value = cancelRequested
-            ? { ok: false, message: "任务已手动停止" }
-            : await executeCommand(d.command);
+          // 已请求停止：不再执行，回传占位结果（relay 侧 cancel 已 settle，此为兜底）后等终态；
+          // 重复投递（至少一次语义）凭缓存去重：不重复执行，直接回传已缓存的结果
+          const cached = cmdCacheGet(d.command.commandId);
+          const value = cached
+            ? cached
+            : cancelRequested
+              ? { ok: false, message: "任务已手动停止" }
+              : await (async () => {
+                  const v = await executeCommand(d.command);
+                  cmdCacheSet(d.command.commandId, v);
+                  return v;
+                })();
           try {
             await api("/task/result", {
               method: "POST",
               body: JSON.stringify({ taskId, commandId: d.command.commandId, value }),
             });
           } catch {
-            // 404「命令不存在或已结束」属预期竞态：命令执行期间回合已收尾（终态收敛/停止/兜底），
-            // relay 已 settle 命令，迟到的结果无人消费，静默丢弃即可——不红字报错、不中断轮询
+            // 404/410 属预期竞态：命令执行期间回合已收尾（终态收敛/停止/兜底），或该命令
+            // 已被前一次回传结算（重复投递的第二次回传）。relay 已 settle，静默丢弃即可
+            // ——不红字报错、不中断轮询
           }
           d = null;
           continue; // 等下一拍推送（命令结果回报后的新事件/新命令由 relay 主动推）

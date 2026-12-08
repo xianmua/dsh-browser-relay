@@ -6,6 +6,11 @@
 
 正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
 
+## 版本 0.9.18 变更摘要（2026-12-08）
+
+1. **修命令重复投递导致页面重复执行 + 410 噪音**：命令投递是至少一次语义（回传才结算，重连/对账的快照会重发未结算命令），QAS 实测同一 `browser_execute_js`（读 Admin-Token、fetch getDoeInfo）被重复投递执行，重复结果回传被 relay 410 拒收（`task/result` 大量 410）。现面板按 commandId 做结果缓存（sessionStorage，容量 50 条，跨导航存活）：重复投递不再执行——点击/提交类命令杜绝重复触发真副作用——直接回传缓存结果，未结算则正常结算、已结算静默丢弃。
+2. 冒烟：dup-guard、stream-hub、MCP、history-404 回归通过；真机 headless 验证（0.9.17 起新会话首句单气泡 + 停止重发同会话续聊）不回归。
+
 ## 版本 0.9.17 变更摘要（2026-12-08）
 
 1. **修复新会话首句用户消息渲染成 2 条气泡**：新任务首拍走 HTTP 拉快照，SSE 订阅（`/stream/sub`）在首拍事件应用**之前**发出且断点还是 0，relay 按语义补发 after 之后全量快照 → 同一批事件（含首条用户气泡）经 HTTP 与 SSE 各渲染一次；且第二次 `addUserBubble` 会重置「执行过程」容器，旧折叠条冻结、新折叠条继续走——即 QAS 截图「1 步冻结条 + 34 步活动条」双条形态。现面板事件应用循环加 seq 去重（`ev.seq <= after` 跳过），任何通道重叠都只渲染一次。
