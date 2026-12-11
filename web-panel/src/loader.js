@@ -638,20 +638,9 @@ export function mountPanel(init = {}) {
     // 输入框执行中保持可用：输入后 Enter 进入待发送队列，回合结束自动补发
   }
   let curThink = null; // 连续思考行的折叠组（DSH 风格：收起一行摘要，点开看片段）
-  // 执行中单行动态展示：过程只保留一条灰色行原地刷新（用户只要一句动态进展，不要刷屏）；
-  // 完整过程行离线归档在 procArchive，终态由 collapseProcess 灌进「执行过程」折叠条
-  let liveProcRow = null;
-  let procArchive = null;
+  // 思考块与过程行统一实时显示在消息流（0.9.43，应用户要求按时间序一列混排，废除思考的离线归档管线），
+  // 终态由 collapseProcess 统一收进「执行过程」折叠条（默认收起）
   let turnMdEl = null; // 本回合最近的平铺 md（仅用于 act-bar 管理：复制/用时条只留最后一段下方）
-  function ensureLiveProc() {
-    if (!liveProcRow?.isConnected) {
-      liveProcRow = document.createElement("div");
-      liveProcRow.className = "step live-proc";
-      stepsEl.appendChild(liveProcRow);
-      procArchive = document.createElement("div"); // 离线节点，不进 DOM
-    }
-    return liveProcRow;
-  }
   // markdown 渲染：marked + DOMPurify（README 级：表格/嵌套列表/引用块等）；链接强制新标签打开
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") {
@@ -784,12 +773,10 @@ ${assetScripts}
     }
     stepsEl.appendChild(el);
     stepsEl.scrollTop = stepsEl.scrollHeight;
-    // 上一回合残局收场（动态行移除、归档过程折进折叠条、平铺 md 追踪重置）：
+    // 上一回合残局收场（可见过程行折进折叠条、思考归档重置、平铺 md 追踪重置）：
     // 必须在本回合气泡入列之后执行——折叠条按 0.7.59 约定紧跟当前气泡落位；
     // 先收场会把「已创建会话」等气泡前步骤折成游离折叠条插到气泡上方（时序颠倒）
     collapseProcess();
-    liveProcRow = null; // 新回合开始：动态行与过程归档重置，下回合开新一轮
-    procArchive = null;
     turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
   }
   function addStep(text, isError = false, md = false) {
@@ -802,29 +789,19 @@ ${assetScripts}
         const body = document.createElement("div");
         body.className = "think-body";
         det.append(sum, body);
-        ensureLiveProc(); // 回合首行即思考时归档容器尚未建（addUserBubble 刚重置），先建再挂
-        procArchive.appendChild(det); // 思考块进离线归档，终态随归档一起进折叠条
+        stepsEl.appendChild(det); // 思考块实时入流（0.9.43）：与执行行按到达顺序混排，执行中即可展开看
         curThink = det;
       }
       const line = document.createElement("div");
       line.textContent = text;
       curThink.querySelector(".think-body").appendChild(line);
-      ensureLiveProc().textContent = text; // 执行中只刷新那条灰色动态行
       stepsEl.scrollTop = stepsEl.scrollHeight;
       return;
     }
     curThink = null;
     const div = document.createElement("div");
     div.className = isError === "warn" ? "step warn" : isError ? "step err" : md ? "step md" : "step";
-    // 过程行离线归档 + 单行动态刷新；错误、warn 与 md 最终回复保持平铺可见
-    const live = !isError && !md;
-    if (live) {
-      ensureLiveProc(); // 归档容器随动态行创建；回合首行即过程行时尚未建（0.7.69 只修了思考分支，此处同病）
-      procArchive.appendChild(div);
-      ensureLiveProc().textContent = text;
-    } else {
-      stepsEl.appendChild(div);
-    }
+    stepsEl.appendChild(div); // 过程行执行中实时逐条可见（0.9.41），终态由 collapseProcess 收进折叠条
     if (md) {
       // md 回复一旦平铺就永久保持平铺（0.8.14 回退 0.7.73 的中间结果归档：
       // 复合信息场景——先文字回答、中间跑工具/思考、再续内容——旧答案被误折进
@@ -1035,23 +1012,18 @@ ${assetScripts}
     appendRenderNote(div, "内容已渲染但不可见（高度 0），请把控制台 [dsh-assistant] 诊断发我");
   }
 
-  // 对齐 DSH web UI：回合结束后把过程步骤（执行/等待/思考）收进可折叠条，突出最终回复。
-  // 执行中过程行都离线归档在 procArchive（页面只见那条灰色动态行），此处从归档灌入；
-  // DOM 里散落的收尾行（warn 等）一并归入。已有折叠条则归并，保持整回合只有一个大折叠
+  // 回合结束后把过程步骤与思考块收进折叠条，最终回复独立可见（0.9.39 恢复并按用户要求 done 时默认收起；
+  // 0.9.36 曾改平铺）。0.9.41 起过程行、0.9.43 起思考块均执行中实时可见，此处按 DOM 原顺序（时间序）扫拢收条。
+  // 已有折叠条则归并，保持整回合只有一个大折叠
   function collapseProcess() {
-    const items = [
-      ...(procArchive?.children ?? []),
-      ...[...stepsEl.children].filter(
-        (el) =>
-          (el.classList.contains("step") &&
-            !el.classList.contains("md") &&
-            !el.classList.contains("me") &&
-            !el.classList.contains("err") &&
-            !el.classList.contains("live-proc")) ||
-          el.classList.contains("think"),
-      ),
-    ];
-    liveProcRow?.isConnected && liveProcRow.remove(); // 动态行完成使命，随折叠收场
+    const items = [...stepsEl.children].filter(
+      (el) =>
+        (el.classList.contains("step") &&
+          !el.classList.contains("md") &&
+          !el.classList.contains("me") &&
+          !el.classList.contains("err")) ||
+        el.classList.contains("think"),
+    );
     if (!items.length) return;
     const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
     // 本轮自己的折叠条（紧跟本轮用户气泡）存在则归并，否则新建——保证每回合各一条折叠条，多轮回放/续聊时序都不乱
@@ -1065,7 +1037,7 @@ ${assetScripts}
       return;
     }
     det = document.createElement("details");
-    det.className = "proc-box";
+    det.className = "proc-box"; // 不设 open：done 时折叠面板默认关闭，过程行不与答案混排（0.9.39）
     const sum = document.createElement("summary");
     sum.textContent = `执行过程（${items.length} 步）`;
     const body = document.createElement("div");
@@ -1073,6 +1045,27 @@ ${assetScripts}
     det.append(sum, body);
     lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
     for (const el of items) body.appendChild(el);
+  }
+
+  // 回放事件流（0.9.40 口径，taskGone 重挂/会话切换共用）：过程/通知行进归档；answer 事件不直接渲染、
+  // 只留最后一条作为回合交付，随回合边界（下一条用户事件或流尾）落地；过程折叠条每回合各一条、默认收起
+  function replayEvents(events) {
+    let pending = null;
+    const flush = () => {
+      if (!pending) return;
+      addStep(pending, false, true); // 回合交付：最后一条 answer 作为最终回复
+      collapseProcess(); // 本回合过程收条（置于回答上方，默认关闭）
+      pending = null;
+    };
+    for (const ev of events ?? []) {
+      if (ev.user) {
+        flush(); // 上一回合交付先落地，再开新回合气泡
+        addUserBubble(ev.text);
+      } else if (ev.md) pending = ev.text;
+      else addStep(ev.text, false, false);
+    }
+    flush();
+    collapseProcess(); // 收尾兜底：最后一轮可能没有回答结尾
   }
 
   // 降级统计埋点：legacy 备胎触发次数 + 最近原因（localStorage 持久，诊断面板展示）。
@@ -1229,6 +1222,11 @@ ${assetScripts}
       cfg.workspaceMap = wsParsed.map;
       cfg.workspace = ""; // JSON 串不是合法路径，不能当单路径回退值
     } else if (wsParsed.invalid) console.warn("[dsh-assistant] data-workspace JSON 解析失败，按单路径处理");
+    // data-transport（0.9.26 起默认关 SSE）：缺省/任意值 = 纯轮询（从不发 SSE 请求，探测也没有）；
+    // 仅显式 "sse"/"auto" 启用实时通道探测（网关支持流式响应的环境用它回毫秒级推送）。
+    // 挂载配置经 INIT 合并进 cfg，transportPoll 在 mountPanel 启动段据此分流
+    const tOpt = String(cfg.transport ?? "").trim().toLowerCase();
+    cfg.transport = tOpt === "sse" || tOpt === "auto" ? "sse" : "";
     return cfg;
   }
   async function api(path, opts = {}) {
@@ -1826,12 +1824,7 @@ ${assetScripts}
         const entry = loadSessionList().find((x) => x.sessionId === sid);
         if (entry) saveSessionEntry({ ...entry, taskId: d.taskId }); // 回写会话列表，下次重启反查仍有效
         chatMode = true; // 重挂会话一律会话模式，可继续输入
-        for (const ev of d.events ?? []) {
-          if (ev.user) addUserBubble(ev.text);
-          else addStep(ev.text, false, ev.md);
-          if (ev.md) collapseProcess(); // 回放按轮折叠（与切换会话回放口径一致）
-        }
-        collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
+        replayEvents(d.events);
         const running = d.status === "running"; // 重挂时 DSH 回合可能仍在跑：按真实状态恢复，不熄火（0.8.5）
         addStep(
           running
@@ -2134,12 +2127,7 @@ ${assetScripts}
       setSessFx(entry.fx ?? ""); // 特效随会话切换
       sessionStorage.setItem("dshAiTask", String(d.taskId));
       chatMode = true; // 历史会话一律会话模式：可继续输入
-      for (const ev of d.events ?? []) {
-        if (ev.user) addUserBubble(ev.text);
-        else addStep(ev.text, false, ev.md);
-        if (ev.md) collapseProcess(); // 回放按轮折叠：每轮结果落地即收该轮过程，各回合各一条折叠条
-      }
-      collapseProcess(); // 收尾兜底：最后一轮可能没有 md 结尾
+      replayEvents(d.events);
       const running = d.status === "running"; // 重挂探测可能判定 DSH 回合仍在跑：按真实状态恢复，不熄火（与 taskGone 重挂口径一致）
       addStep(
         running
@@ -2212,12 +2200,16 @@ ${assetScripts}
   }
 
   let pollGen = 0; // 轮询代际：新轮询启动后旧的自行退出（防双循环重复轮询）
-  async function pollLoop(taskId, startAfter = 0) {
+  let liveLoopTask = 0; // 当前存活 pollLoop 正在服务的 taskId（0=无循环）。兜底轮询模式下 nextSnapshot 走
+  // pollSnapshot 不注册 snapWaiters（那里只有 SSE 等待者），visibility 对账「循环已死」的判断不能再用
+  // snapWaiters.has(t)（0.9.21~0.9.41 恒误判 → 回前台必 loadSession → stopRunningTurn 把执行中回合停掉）
+  async function pollLoop(taskId, startAfter = 0, reconSid = "") {
     const myGen = ++pollGen;
+    liveLoopTask = taskId; // 存活标记：visibility 对账据此判断「循环已死」（兜底模式下 snapWaiters 恒空不可用）
     snapWaiters.get(taskId)?.resolve(null); // 唤醒旧循环使其看到代际失效退出（新循环接管）
     let after = startAfter;
     let wasRunning = null; // chat 模式运行态变化检测（避免每轮重复切 hook）
-    let procCollapsed = false; // 本回合过程步骤是否已折叠（终态折一次，新回合重置）
+    let turnAnswer = null; // 本回合回答缓冲（0.9.40）：执行中不渲染 answer 事件，done 时只展示最后一条作为回合交付
     let d = null; // 当前待处理快照（null=等待下一拍推送）
     let firstPoll = true;
     try {
@@ -2263,25 +2255,31 @@ ${assetScripts}
         }
         for (const ev of d.events ?? []) {
           if (ev.seq <= after) continue; // seq 去重：SSE 订阅快照（after=0 补发全量）与 HTTP 首拍重叠，已渲染事件跳过（防首条气泡渲染 2 次）
-          if (ev.user)
+          if (ev.user) {
+            if (turnAnswer) {
+              // 上一回合交付先落地（DSH web 侧/续聊开启新回合而终态拍未到的兜底）
+              addStep(turnAnswer, false, true);
+              collapseProcess();
+              turnAnswer = null;
+            }
             addUserBubble(ev.text); // 用户消息统一由 relay 事件回显（本地发送不重复画）
-          else addStep(ev.text, false, ev.md);
-          if (ev.md && !procCollapsed) {
-            procCollapsed = true; // 结果一落地就折叠其上的过程步骤，突出最终回复，不等终态
-            collapseProcess();
-          }
+          } else if (ev.md) turnAnswer = ev.text; // 回合交付缓冲：只留最后一条，done 时渲染
+          else addStep(ev.text, false, false);
           after = Math.max(after, ev.seq);
         }
         lastSeqByTask.set(taskId, after); // 推送断连重连/接管续接点（0.8.31）
         if (d.statusText) {
           setStatus(d.statusText);
-          // 回合终态（已完成/已失败/任务失败/会话模式回合结束）：把本轮过程步骤收进折叠条，对齐 DSH web UI；新回合开始时重置
-          const done = /已完成|已失败|任务失败|对话中（可继续输入）|对话中（上一回合异常）/.test(d.statusText);
+          // 回合终态（已完成/已停止/已失败/任务失败/会话模式回合结束）：先交付本回合回答，再把过程收进折叠条；新回合开始时重置
+          const done = /已完成|已停止|已失败|任务失败|对话中（可继续输入）|对话中（上一回合异常）/.test(d.statusText);
           if (done) {
-            collapseProcess(); // 终态兜底清扫：结果后才到的收尾行也归入同一折叠条（已有条则归并）
-            procCollapsed = true;
+            if (turnAnswer) {
+              addStep(turnAnswer, false, true); // 回合交付：最后一条 answer 事件作为最终回复
+              turnAnswer = null;
+            }
+            collapseProcess(); // 终态清扫：过程行归入折叠条（置于回答之上），默认收起
             flushNextPending(); // 待发送队列：回合结束自动补发下一条
-          } else if (!done) procCollapsed = false;
+          }
         }
         if (d.command) {
           // 已请求停止：不再执行，回传占位结果（relay 侧 cancel 已 settle，此为兜底）后等终态；
@@ -2334,6 +2332,17 @@ ${assetScripts}
           // 会话模式回合结束不走 finishTask/resetTask（任务常驻），空闲拍清索引标注（防切换拍漏清）
           if (!r) clearHighlights();
           d = null;
+          if (sseBlocked && !r) {
+            // 兜底模式「done 即停拍」（0.9.30，替代 0.9.25 驻泊/0.9.27 时机修正）：快照 type=done
+            // （回合已结束）后不再发任何任务 poll——
+            // ① 面板自己续聊：发送路径「无等待者重拉 pollLoop」即刻恢复轮询（不等任何定时器）；
+            // ② DSH web 侧续聊：回前台 visibilitychange 对账 loadSession 兜住（可见空闲期不同步，知情取舍）；
+            // ③ 任务 30 分钟懒清理后续聊 404：发送路径 history 重挂自愈（既有管线）。
+            // followTasks 先除名：/ask/poll 兜底循环 5s 内恢复挂起拍，面板在线心跳（askSeen）不断，
+            // 空闲期孤儿提问/审批卡照常进面板（驻泊时代的放行代价一并消除）
+            followTasks.delete(taskId);
+            return;
+          }
           continue; // 空闲期无限等下一拍推送（原 800ms~4s 退避与 20s 息轮已随轮询删除）
         }
         if (d.status !== "running") {
@@ -2347,9 +2356,16 @@ ${assetScripts}
       // 仅当轮询的仍是当前绑定任务才降级（续聊自动重挂后旧循环已被新 pollLoop 接管，静默退出即可）
       followTasks.delete(taskId);
       if (TASK_GONE_RE.test(String(e?.message ?? e))) {
-        if (taskId === activeTaskId) taskGone();
+        if (taskId === activeTaskId) {
+          // 对账模式（reconSid 非空，0.9.44）：空闲对账撞 404 = 任务被懒清理，静默转 history 重挂；
+          // 非对账路径照旧 taskGone() 显式降级提示
+          if (reconSid) void loadSession({ taskId, sessionId: reconSid });
+          else taskGone();
+        }
       } else halt(e);
     } finally {
+      // 仅当代际仍最新才清存活标记：同任务重入（续聊重拉/接管）时旧循环退出，标记属于新循环不能动
+      if (myGen === pollGen && liveLoopTask === taskId) liveLoopTask = 0;
       // 焦点已离开本任务：退订防僵尸推送积压；同任务重入（接管重拉等）不退订——退订与新一轮 sub 存在乱序竞态
       if (activeTaskId !== taskId) {
         followTasks.delete(taskId);
@@ -2590,15 +2606,15 @@ ${assetScripts}
   // ---------- DSH 提问卡：ask_user_question 挂起时面板内直接作答（经 relay 走官方 answer 注入） ----------
   // opts.answerUrl：孤儿卡（DSH 自发会话）回答端点，缺省走绑定任务端点；opts.source：孤儿来源 sessionId（加来源标注行）
   let qCallId = "";
+  const answeredQs = new Set(); // 已回答过的问题 callId（0.9.38）：回答后在途旧快照仍可能带回同一提问（25s 挂起拍竞态），凭此跳过不再重弹
   function hideQuestion() {
-    qCallId = "";
     qboxEl.hidden = true;
     qboxEl.replaceChildren();
     delete qboxEl.dataset.ap; // 清审批标记，防后续 hideApproval 误伤提问卡
     delete qboxEl.dataset.src; // 清孤儿来源标记
   }
   function showQuestion(q, opts = {}) {
-    if (qCallId === q.callId) return; // 同一问题已渲染（poll 幂等）
+    if (qCallId === q.callId || answeredQs.has(q.callId)) return; // 同一问题已渲染（poll 幂等）；已答过的不因在途旧快照回灌重弹
     qCallId = q.callId;
     qboxEl.replaceChildren();
     if (opts.source) qboxEl.dataset.src = "ask"; // 孤儿卡标记：任务快照不误收、SSE asks 通道据此让路任务卡
@@ -2651,6 +2667,7 @@ ${assetScripts}
           body: JSON.stringify({ callId: q.callId, answers }),
         });
         // 回答气泡由 relay answerRoute 以 user 事件下发（会唤醒挂起的 poll），本地不再 addStep 防重复
+        answeredQs.add(q.callId); // 先记账再收卡：在途旧快照带回同一提问时 showQuestion 凭此跳过
         hideQuestion();
       } catch (e) {
         setStatus(`回答失败：${e.message}`);
@@ -2778,10 +2795,27 @@ ${assetScripts}
   // taskId -> 快照帧队列：无等待者期间到达的帧排队（每帧是相对服务端断点的增量，必须逐帧消费不能覆盖合并，否则丢中间增量）
   const pendingSnapshots = new Map();
 
+  // —— 0.9.21 长轮询兜底：部分业务网关会缓冲流式响应（玉柴 QAS 实测：SSE 连接挂着但一个字节都不吐，
+  // ready 帧到不了面板 → clientId 拿不到、/stream/sub 全 404、推送全瘫，且用户没有网关配置权限）——
+  // 检测到即自动回退既有 HTTP 端点：任务快照走 /task/:id/poll 长轮询，孤儿卡走 /ask/poll 心跳
+  let sseBlocked = false; // true=网关缓冲 SSE 已切换长轮询兜底；ready 一旦正常到达即恢复推送（钉死轮询模式下恒 true，ready 永不到达）
+  let readyWatchdog = 0; // ready 看守定时器：连接建立后 8s 内未见 ready 帧即判定被网关缓冲
+  let frameWatchdog = 0; // 帧级看门狗：SSE 建立后连续 45s 无任何字节（relay 心跳 15s 一帧）视为半死连接
+  let pollFallbackGen = 0; // 兜底循环世代：ready 恢复后 ++，旧挂起拍发现代际不符自行退出（防残留双跑）
+  let askLoopCtrl = null; // 在途 /ask/poll 挂起请求的 AbortController：stopPollFallback 时立刻掐断释放连接
+  // data-transport（0.9.26 起默认关 SSE）：缺省即纯轮询——缓冲网关下 SSE 探测徒增噪音，长轮询已覆盖全部能力；
+  // 仅显式 data-transport="sse"/"auto" 才启用 SSE 实时通道（网关支持流式的环境回毫秒级推送）
+  const tOpt = String(INIT.transport ?? "").trim().toLowerCase();
+  const transportPoll = tOpt !== "sse" && tOpt !== "auto";
+  let streamAbortByWatchdog = false; // 看门狗主动掐流标记：与 visibility 主动断区分，前者仍需重连
+  let sseFailCount = 0; // 连续「无 ready」失败拍数（0.9.26）：网关直接拒连（非缓冲挂起）时靠它转兜底
+  let readySeenAt = 0; // 本拍是否见过 ready 帧（>0=见过）：streamEnsure 尾部判失败/复位用
+
   // 上行订阅走无状态 HTTP（SSE 单向下行）；断点续传：服务端按 after 补发之后全量，不重不漏
   function streamSub(taskId) {
     followTasks.add(taskId);
-    if (streamCtrl)
+    // 兜底模式下不发 sub：此时无有效 clientId，POST 必失败；恢复推送时 ready 分支统一续订
+    if (streamCtrl && !sseBlocked)
       api("/stream/sub", {
         method: "POST",
         body: JSON.stringify({
@@ -2833,8 +2867,19 @@ ${assetScripts}
     } else if (m.type === "asks") {
       renderAsks(m);
     } else if (m.type === "ready") {
+      readySeenAt = Date.now(); // 本拍已见 ready：streamEnsure 尾部失败计数复位依据
       streamClientId = m.clientId || "";
       streamBackoff = 500; // 连上复位退避
+      if (readyWatchdog) {
+        clearTimeout(readyWatchdog); // ready 看守解除：通道确认可用
+        readyWatchdog = 0;
+      }
+      armFrameWatchdog(); // 帧级看门狗启动：此后任何字节都重置，45s 静默即掐线重连
+      if (sseBlocked) {
+        // 兜底期间 ready 正常到达：网关放行了（网关修复/换了网络环境），恢复实时推送并停掉兜底
+        sseBlocked = false;
+        stopPollFallback(); // 停孤儿卡挂起循环（0.9.22 改挂起式）；任务循环下一拍经 nextSnapshot 自然回到 SSE 等待，无需重启
+      }
       setAnnounceEnabled(m.mcpEnabled === true); // MCP 开启才发 tabs/announce 心跳（0.9.14：关闭即零请求）
       if (streamDownSince) {
         streamDownSince = 0; // 重连成功：状态栏由随后快照的 statusText 刷新（续订即回一拍）
@@ -2852,6 +2897,92 @@ ${assetScripts}
         setStatus("MCP 客户端已接入本页");
         pollLoop(m.taskId);
       }
+    }
+  }
+  // ready 看守（0.9.21）：连接建立后 8s 内 ready 帧没到 = 网关在缓冲流式响应（网关不配置改不了，
+  // 只能面板侧自愈）。掐掉这条只进不出的流、置 sseBlocked 并启动长轮询兜底
+  function armReadyWatchdog() {
+    clearTimeout(readyWatchdog);
+    readyWatchdog = setTimeout(() => {
+      readyWatchdog = 0;
+      streamCtrl?.abort(); // 先掐流：读循环退出 → 尾部走低频探测（探测必须持续，网关恢复后 ready 一到即自愈）
+      enterPollFallback();
+    }, 8000);
+  }
+  // 进入长轮询兜底（0.9.26 自 watchodg 超时收口公用）：唤醒在 SSE 上空等的循环改走长轮询并启动兜底循环
+  function enterPollFallback() {
+    if (sseBlocked) return; // 兜底已在跑：不重复提示/重启
+    sseBlocked = true;
+    if (streamDownSince) {
+      streamDownSince = 0; // 兜底已接管，60s 断连降级不再适用——别把长轮询下正常工作的任务监听误杀
+      clearTimeout(streamDegradeTimer);
+    }
+    for (const w of snapWaiters.values()) w.resolve(null); // 唤醒在 SSE 上空等的循环：下一拍改走长轮询
+    snapWaiters.clear();
+    startPollFallback();
+    setStatus("实时通道不可用，已切换轮询模式（秒级延迟）"); // 一次一提示（平静非错误红）
+  }
+  // 帧级看门狗：SSE 建立后连续 45s 无任何字节（relay 心跳 15s 一帧）即判半死连接，掐线走既有重连
+  function armFrameWatchdog() {
+    clearTimeout(frameWatchdog);
+    frameWatchdog = setTimeout(() => {
+      frameWatchdog = 0;
+      streamAbortByWatchdog = true; // 与 visibility 主动断区分：看门狗掐线后仍要重连
+      try {
+        streamCtrl?.abort();
+      } catch {
+        /* 连接已自行结束 */
+      }
+    }, 45000);
+  }
+  // 兜底挂起循环（0.9.22 起改挂起式，替代 0.9.21 的 3s 间隔轮询——网络面板从每分钟约 20 条请求降为稳态
+  // 仅 1 条 pending）：/ask/poll 有孤儿卡毫秒级返回、无卡服务端挂住最长 25s，故返回即渲染、立刻再挂下一发，
+  // 成功后无需任何延时。除拉取孤儿提问/审批卡外，relay 侧还以它判定「面板在线」（长轮询模式下没有 SSE 连接，
+  // hub 在线判定恒 false，心跳一停提问卡/审批卡就被放走官方 UI）；挂起期间的 askSeen 心跳由 relay 自行续命，
+  // 面板侧无需另发。世代守卫与任务 pollSnapshot 循环同款：stopPollFallback ++ 世代，旧拍返回后自行退出
+  function startPollFallback() {
+    // 0.9.31 砍孤儿卡轮询：面板只服务自己发起的会话，DSH 自发会话的提问/审批由 relay 直接放行官方 UI
+    //（lib/index.js 两处托管分支已改 next()），/ask/poll 不再发起。
+    // 兜底模式稳态连接：执行中 1 条任务挂起拍（25s），空闲 0 条——网络面板绝对干净
+  }
+  function stopPollFallback() {
+    pollFallbackGen++; // 世代号防旧循环残留：在途挂起拍返回后发现代际不符自行退出
+    askLoopCtrl?.abort(); // 掐断在途挂起请求：立刻释放同域连接，不等服务端 25s 超时
+    askLoopCtrl = null;
+  }
+  // 兜底任务快照：复用既有 /task/:id/poll 长轮询端点（有新内容立即返回，无内容挂起最长 25s）。
+  // 响应即快照本体（形状与 SSE snapshot 帧一致，唯缺 type 字段），补齐后交 pollLoop 同一消费路径
+  async function pollSnapshot(taskId, myGen) {
+    let lastRaw = ""; // 上一拍快照原样串：秒回节流判「内容没变」用
+    let seenQ = ""; // 已见提问卡 callId 游标（0.9.24）：卡没变时服务端不再秒回，与无卡同拍挂满 25s
+    let seenA = ""; // 已见审批卡 id 游标（0.9.24）
+    for (;;) {
+      const t0 = Date.now();
+      let snap;
+      try {
+        snap = await api(
+          `/task/${taskId}/poll?after=${lastSeqByTask.get(taskId) ?? 0}&tab=${encodeURIComponent(tabKey)}` +
+            `&seenQ=${encodeURIComponent(seenQ)}&seenA=${encodeURIComponent(seenA)}`,
+        );
+      } catch (e) {
+        // 网络抖动：退避 2s 重试，不炸不静默卡死；403（tabKey 不匹配）/404（任务随 relay 重启失效）
+        // 等业务错误照旧上抛，交给 pollLoop 既有降级语义处理
+        if (!/fetch|network|failed/i.test(String(e?.message ?? e))) throw e;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+      if (myGen !== pollGen) return null; // 等待期间循环已被接管：丢弃旧拍
+      seenQ = snap?.question?.callId ?? ""; // 游标随拍更新：本拍已见，下拍起卡未变即挂住
+      seenA = snap?.approval?.id ?? "";
+      // 秒回节流（0.9.23）：服务端有活跃提问/审批或待处理态时会立即返回而不挂住，若照常立刻返回给
+      // pollLoop 消费再重挂，就是玉柴实测的挂卡期请求风暴（70s 213 条）。凡 <2s 秒回：内容变了隔 1s
+      // （新事件尽快进消费路径），没变隔 5s（活跃卡持续挂着的稳态）。正常挂住 25s 的拍不走此分支
+      const fast = (Date.now() - t0) < 2000;
+      const raw = JSON.stringify(snap ?? {});
+      if (fast) await new Promise((resolve) => setTimeout(resolve, raw === lastRaw ? 5000 : 1000));
+      lastRaw = raw;
+      if (myGen !== pollGen) return null; // 节流睡眠期间循环已被接管：丢弃旧拍
+      return { ...snap, type: "snapshot" };
     }
   }
   function scheduleReconnect() {
@@ -2882,6 +3013,8 @@ ${assetScripts}
     streamBackoff = Math.min(streamBackoff * 2, 10000);
   }
   async function streamEnsure() {
+    if (transportPoll) return; // data-transport="poll" 钉死轮询（0.9.22）：从不发起任何 SSE 请求——初始挂载、
+    // visibility 变化重连、兜底期间低频探测的所有调用点统一在此短路，探测定时器也随之永不启动
     if (streamCtrl || streamOpening) return;
     if (document.visibilityState !== "visible" && !followTasks.size) return; // 后台零连接
     streamOpening = true;
@@ -2890,6 +3023,8 @@ ${assetScripts}
       const cfg = await readCfg();
       relayBase = cfg.baseURL; // 与 api() 同源维护（GenUI iframe runtime 地址引用依赖）
       streamCtrl = new AbortController();
+      readySeenAt = 0; // 新拍从零计 ready：上一拍的见帧记录不能带到本拍
+      armReadyWatchdog(); // ready 看守：8s 内未见 ready 帧即判网关缓冲，转长轮询兜底
       // token 留空 = 代理鉴权模式：凭据由业务代理统一注入请求头（authorization），前端不暴露口令
       const resp = await fetch(`${cfg.baseURL}/stream`, {
         headers: cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {},
@@ -2902,6 +3037,7 @@ ${assetScripts}
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        if (frameWatchdog) armFrameWatchdog(); // 任何字节到都算活性（含 : ping 注释帧）：重置帧看门狗
         buf += dec.decode(value, { stream: true });
         let i;
         while ((i = buf.indexOf("\n\n")) >= 0) {
@@ -2923,7 +3059,34 @@ ${assetScripts}
     streamCtrl = null;
     streamClientId = "";
     streamOpening = false;
-    if (!aborted) scheduleReconnect(); // 主动断（visibility 联动）不重连，切回可见时再连
+    if (readyWatchdog) {
+      clearTimeout(readyWatchdog); // 连接已结束：看守随之撤销（ready 正常到达时已清，此处兜底）
+      readyWatchdog = 0;
+    }
+    if (frameWatchdog) {
+      clearTimeout(frameWatchdog);
+      frameWatchdog = 0;
+    }
+    if (!readySeenAt) {
+      // 本拍连 ready 都没见到（连接被拒/HTTP 错误/秒断）：累计失败，连续 2 拍即转兜底——
+      // 0.9.25 前此处只清看门狗走重连，网关直接拒连（非缓冲挂起）时 sseBlocked 永不置位、
+      // 兜底永不启动，面板在 SSE 上空等（玉柴实测「续聊后收不到回复」的根因）
+      sseFailCount++;
+      if (!sseBlocked && sseFailCount >= 2) {
+        sseFailCount = 0;
+        enterPollFallback();
+      }
+    } else {
+      sseFailCount = 0; // ready 到过：通道曾可用，失败计数复位
+    }
+    if (sseBlocked) {
+      // 兜底生效期间：SSE 只做低频探测。不走 scheduleReconnect——那会启动 60s 断连降级，
+      // 而兜底模式下任务监听一切正常，不能被误杀
+      setTimeout(() => void streamEnsure(), streamBackoff);
+      streamBackoff = Math.min(streamBackoff * 2, 30000);
+    } else if (!aborted || streamAbortByWatchdog)
+      scheduleReconnect(); // 看门狗掐线视为断连走既有重连；主动断（visibility 联动）不重连，切回可见时再连
+    streamAbortByWatchdog = false;
   }
   function nextSnapshot(taskId, myGen) {
     // 订阅一次长效生效（0.9.4）：仅在任务首次跟随时发一次 sub POST；后续快照全部由服务端变化时主动推送，
@@ -2931,6 +3094,7 @@ ${assetScripts}
     if (!followTasks.has(taskId)) streamSub(taskId);
     const q = pendingSnapshots.get(taskId);
     if (q?.length) return Promise.resolve(q.shift()); // 消费排队帧：零请求零等待
+    if (sseBlocked) return pollSnapshot(taskId, myGen); // 长轮询兜底（0.9.21）：不等 SSE，直接挂 /task/:id/poll
     return new Promise((resolve) => snapWaiters.set(taskId, { resolve, gen: myGen }));
   }
   function streamSyncVisibility() {
@@ -3204,7 +3368,15 @@ ${assetScripts}
     setStatus("空闲");
     void claimTabTask(); // 异步认领不阻塞启动（SSE 推流连接先跑起来）
   }
-  streamEnsure(); // SSE 推流连接（0.9.1）：孤儿卡/任务事件/命令全走推送，空闲期零请求（失败静默退避重连）
+  if (transportPoll) {
+    // data-transport="poll" 钉死轮询（0.9.22）：直接进兜底态——任务快照走 /task/:id/poll、孤儿卡走挂起式
+    // /ask/poll，SSE 通道全程禁用（streamEnsure 入口守卫保证后续 visibility/探测也不会发请求）
+    sseBlocked = true;
+    startPollFallback();
+    setStatus("轮询模式（实时通道已禁用）"); // 状态栏提示一次：与自动兜底的文案区分，明确是接入方钉死
+  } else {
+    streamEnsure(); // SSE 推流连接（0.9.1）：孤儿卡/任务事件/命令全走推送，空闲期零请求（失败静默退避重连）
+  }
   // MCP 标签页心跳不再无条件启动（0.9.14）：等 /stream ready 帧的 mcpEnabled=true 才开（setAnnounceEnabled）
   // 登记簿拉取已移到抽屉打开时（0.9.9）：启动链只剩 by-tab 认领，整页导航不再每次多打两个 registry 请求
   // 可见性联动（0.9.0）：可见即连 WS（重连后按断点续传自愈状态）；后台且无跟随任务即断连（零套接字零流量）。
@@ -3216,7 +3388,19 @@ ${assetScripts}
     if (announceStarted) announceTab(); // 回前台补一次心跳：后台标签页 setInterval 被节流，TTL 可能已过期
     if (Date.now() - wakeAt < 3000) return;
     wakeAt = Date.now();
+    // 「循环已死」判定（0.9.42 修正）：兜底轮询模式下 snapWaiters 恒空（等待者只来自 SSE 通道），
+    // 旧判据 !snapWaiters.has(t) 恒真 → 每次回前台都 loadSession → stopRunningTurn 把执行中回合停掉
+    // （用户实测「切页面后任务自己停了」）。改用 liveLoopTask 真实存活标记，SSE 等待者判据保留兼容
     const t = Number(sessionStorage.getItem("dshAiTask")) || 0;
-    if (t && !snapWaiters.has(t)) void loadSession({ taskId: t, sessionId: activeSessionId });
+    if (t && t !== liveLoopTask && !snapWaiters.has(t) && activeTaskId === t) {
+      // 轻量对账（0.9.44）：空闲期回前台不再 loadSession 全量拉 history，改重入标准 pollLoop——
+      // 首拍 after=lastSeq 纯增量：无新事件则 25s 空拍带回 done 后照「done 即停拍」归零；
+      // DSH web 侧续聊有新事件直接增量渲染；web 侧回合还在跑则循环持续接管（browser 命令照常
+      // 回本面板执行，这是 history 回放接不住的）。404（任务被懒清理）由 reconSid 管线静默转
+      // history 重挂。3s 防抖保留；sessionId 反查仅剩 404 重挂时才用得上
+      const sid =
+        activeSessionId || (loadSessionList().find((x) => x.taskId === t) || {}).sessionId || "";
+      if (sid) void pollLoop(t, lastSeqByTask.get(t) || 0, sid);
+    }
   });
 } // mountPanel

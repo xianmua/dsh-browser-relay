@@ -4,14 +4,16 @@ import "../../extension/content/dialog-hook.js";
 import { mountPanel } from "./loader.js";
 export { mountPanel };
 
-// <script src="…/dsh-assistant.min.js" data-token="…" data-base-url="…" data-workspace="…" data-prompt="…" data-ai-level="…"> 属性自动挂载（无属性则由宿主手动调 mountPanel）
+// <script src="…/dsh-assistant.min.js" data-token="…" data-base-url="…" data-workspace="…" data-prompt="…" data-ai-level="…" data-transport="…"> 属性自动挂载（无属性则由宿主手动调 mountPanel）
 const tag = document.currentScript;
-if (tag && (tag.dataset.token || tag.dataset.baseUrl || tag.dataset.workspace || tag.dataset.prompt || tag.dataset.aiLevel)) {
+if (tag && (tag.dataset.token || tag.dataset.baseUrl || tag.dataset.workspace || tag.dataset.prompt || tag.dataset.aiLevel || tag.dataset.transport)) {
   const init = {};
   if (tag.dataset.token) init.apiKey = tag.dataset.token;
   if (tag.dataset.baseUrl) init.baseURL = tag.dataset.baseUrl;
   if (tag.dataset.workspace) init.workspace = tag.dataset.workspace;
   if (tag.dataset.prompt) init.customPrompt = tag.dataset.prompt;
+  // data-transport：默认纯轮询（不发任何 SSE 请求）；仅 "sse"/"auto" 启用实时通道探测（loader readCfg 归一化）
+  if (tag.dataset.transport) init.transport = tag.dataset.transport;
   // 智能等级：none/page/site/dsh/all（也接受 L1-L5 或旧档位名 browser/browserFx/read，大小写随意）
   const scope = (tag.dataset.aiLevel || "").trim().toLowerCase();
   const scopeVal =

@@ -6,6 +6,140 @@
 
 正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
 
+## 版本 0.9.44 变更摘要（2026-12-11）
+
+1. **空闲对账改轻量**：回前台对账不再 loadSession 全量拉 history，改重入标准 pollLoop（after=lastSeq 纯增量）——无新事件 25s 空拍后照「done 即停拍」归零；web 侧续聊增量渲染；web 侧回合在跑则循环持续接管（browser 命令照常回本面板执行，history 回放接不住的盲区一并补上）。pollLoop 加 reconSid 对账参数：404（任务被懒清理）静默转 history 重挂，非对账路径 taskGone 提示不变。3s 防抖保留。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.43 变更摘要（2026-12-11）
+
+1. **思考块实时入流**（应用户要求）：废除思考的离线归档管线，思考块与执行过程行按到达顺序一列混排、执行中实时可见（每段思考是可展开的「思考」折叠行）；done 后统一按时间序收进「执行过程（N 步）」折叠条。procArchive 离线归档机制删除。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.42 变更摘要（2026-12-11）
+
+1. **修复「切走页面再回来，执行中的任务自己停了」**：visibilitychange 对账用 `!snapWaiters.has(t)` 判断「轮询循环已死」，但兜底轮询模式下 snapWaiters 恒空（只有 SSE 等待者才注册）→ 每次回前台都误判 → loadSession → stopRunningTurn 把执行中回合停掉。新增 `liveLoopTask` 真实存活标记（pollLoop 进出维护，代际防同任务重入竞态），对账改为 `t !== liveLoopTask && !snapWaiters.has(t)` 才触发。SSE 模式行为不变。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.41 变更摘要（2026-12-11）
+
+1. **执行中过程实时逐条展开**（替代 0.7.x 起的「单行灰字原地刷新」）：progress 过程行随到随显示在消息流里，执行期间就能看到 agent 每一步在干什么；回合结束仍由 collapseProcess 统一收进「执行过程（N 步）」折叠条（默认收起）。思考块保持离线归档（结束随折叠条出现）。liveProcRow 动态行机制删除，回放/续聊口径不变。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.40 变更摘要（2026-12-11）
+
+1. **回合交付唯一化：执行中不渲染回答，done 时只展示最后一条 answer**：`type:"answer"` 事件不再随到随显示——执行中仅缓冲（页面只见灰色动态行与折叠面板），回合终态（已完成/已停止/已失败/对话中）时把**最后一条** answer 事件文本作为本回合最终回复渲染，过程折叠条（默认收起）置于其上。中间态回答（如「已核对页面…」与官方总结并存）只保留最后一条，不再重复出气泡。回放（重挂/切会话）同口径（新 helper `replayEvents`），live 轮询与回放渲染语义一致。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.39 变更摘要（2026-12-11）
+
+1. **恢复过程折叠条且 done 时默认收起**（替代 0.9.36 的平铺）：`type:"progress"` 的过程行不再与答案混排——执行中仍是单条灰色动态行（procArchive 离线归档），结果落地/回合结束时归档灌入「执行过程（N 步）」折叠条，**不设 open，默认关闭**，点开才见过程；最终回复独立在折叠条下方。多轮回放/续聊每回合各一条折叠条，收尾行归并进本回合折叠条。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.38 变更摘要（2026-12-11）
+
+1. **修复提问卡「答完重弹一下又自动关闭」**：根因是在途长轮询竞态——提问挂起期间那条 25s 挂起拍的响应仍带着 question，答案提交完成后才回到面板；而 hideQuestion 会清空幂等游标 qCallId，旧快照据此绕过守卫把卡重新渲染一遍，下一拍 question:null 又把卡收走。现回答成功即把 callId 记入 answeredQs，showQuestion 对已答 callId 直接跳过。relay 侧零改动。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.37 变更摘要（2026-12-11）
+
+1. **移除「自动复核」**：写类任务宣布完成后不再自动追加「（自动复核）请立即 browser_get_state 核对…」追问回合（此前每任务最多 1 次，答案落地后还会再冒一条核对总结）。relay 侧 `reviewEligible`/`startBackgroundReview` 两函数及其在首回合/续聊/圈定兜底/静默兜底/权威收敛五条收尾路径的交接分支全删，连带清理 `inReview` 状态守卫（页面命令放行、回合复活判定、DSH 侧拉回、turn/start·turn/end 同步）与 `hadWriteTool`/`recheckUsed`/`lastToolName` 跟踪字段。回合结束即收敛，不再有第二轮。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.36 变更摘要（2026-12-11）
+
+1. **取消「自动复合」折叠条动作**：回合结束/结果落地时不再把过程步骤装进「执行过程（N 步）」折叠条（0.9.26 曾改为默认展开，本次按用户要求彻底去掉该动作），过程行直接平铺回消息流原位——紧跟本轮用户气泡之后、最终回复之前，相对顺序不变。执行中仍是单条灰色动态行原地刷新（procArchive 离线归档机制保留），结束后归档平铺可见。relay 侧零改动。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.35 变更摘要（2026-12-11）
+
+1. **修复刷新后回前台 `/task/:id/history` 必爆红**：面板可见性对账（visibilitychange）把内存里的 `activeSessionId` 直接传给 history——刷新后它是空串，被服务端「taskId 必须 sessionId 匹配」守卫判 404（即 Network 里每切回标签页必现的红条），还会顺带误触会话列表自清、向登记簿 POST 一笔空 del。现先从会话列表反查 sessionId，查不到（新会话未入列表）直接跳过对账，由首拍 poll/taskGone 管线接管。relay 侧零改动。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.34 变更摘要（2026-12-11）
+
+1. **快照瘦身：砍 `answer` 与 `tokens`**：两者均为冗余——`answer` 与 events 末条 `type:"answer"` 事件全文重复（done 转换拍及后续重 poll 会带两份），`tokens` 与 `usage.total` 纯重复。保留 `usage`（input/output/total 全量，面板操作条在用）与 `events`（消费者按 `type:"answer"` 取末条即得最终回复）。词表对齐（事件 `type: progress/answer/user/notice`、顶层 `type: progress/done`、`sessionId`/`durationMs`）不受影响。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.33 变更摘要（2026-12-11）
+
+1. **poll 结构对齐 DSH stream 帧 schema**：事件词表与顶层字段向流式 JSON 看齐，relay 扩展属性叠加其上——①事件 `kind` 更名 `type`，取值 `step`→`progress`（与流过程帧同义），全表 `progress/answer/user/notice`；②顶层补 `answer`（done 态最终回复全文，与流 `{type:"done", answer}` 同语义；running 态为 null，流式过程经 events 的 answer 事件增量可见）与 `tokens`（总 token 数字，与流 `tokens` 同形，同源 `usage.total`）。现在的对应关系：流 `progress` 帧 ↔ 事件 `type:"progress"`；流 `delta` 累积 ↔ 事件 `type:"answer"`；流 `{type:"done", sessionId, answer, tokens, durationMs}` ↔ 顶层 `type:"done" + sessionId/answer/tokens/durationMs`。relay 必要扩展保留：`taskId/status/statusText/chat/usage/question/approval/command/seq/events`。面板零改动（渲染走 `user`/`md` 布尔位）。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.32 变更摘要（2026-12-11）
+
+1. **快照补回合统计：`durationMs` + `sessionId`（对齐 DSH 流 done 帧语义）**：poll 快照此前缺回合耗时与会话标识，现补齐——`durationMs`：running 态实时拉长（`turnStartAt` 起算），turn/end 时定格存 `lastTurnMs`，done 态返回定格值（与 DSH 流 `{type:"done", durationMs}` 同语义；面板自己续聊在提交即起算，兜住 turn/start 事件落地前的空窗）；`sessionId`：外部消费者历史重挂/定位会话用。**tokens 无需新增**——`usage:{input,output,total}` 一直都在（DSH done 帧的 `tokens` 即 `usage.total`）；`answer` 全文不重复携带——events 里已有同一条（`kind:"answer"`），再带一份只会放大 poll 载荷。poll 本为增量设计：仅首拍全量（回放需要），此后每拍只带 `after` 游标后的新事件，稳态 `events:[]`。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.31 变更摘要（2026-12-11）
+
+1. **砍孤儿卡托管：`/ask/poll` 常驻连接归零**：面板只服务自己发起的会话（玉柴决策：不存在「去 DSH web 侧自发会话」的使用方式），孤儿提问/审批卡随砍——relay 两处接管分支（`question`/`approval/request` 的无绑定会话路径）改为一律 `next()` 放行官方 UI，DSH 原生体验零改动；面板侧兜底循环（`/ask/poll` 挂起轮询）整体移除。兜底模式稳态连接降至理论下限：**执行中 1 条任务挂起拍，空闲 0 条**。`/ask/*` 端点与托管池保留（恒返回空快照）仅为外部 API 兼容；绑定任务的提问/审批卡不受影响（走 `/task/:id/poll` 快照字段，其 `askOnline` 在线判定不变——执行中拍经 `pollRoute` 刷心跳）。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.30 变更摘要（2026-12-11）
+
+1. **兜底模式「done 即停拍」：回合结束后任务 poll 归零**：0.9.27 修正后空闲任务仍 10 分钟驻泊一拍（保活用），现按「type=done 就不该再 poll」彻底停拍——快照到 done 即退出任务轮询循环，**空闲期任务快照零请求**。职责承接：①面板自己续聊→发送路径「无等待者重拉 pollLoop」即刻恢复轮询；②DSH web 侧续聊→回前台 visibilitychange 对账 loadSession 兜住（可见空闲期不同步，知情取舍）；③任务 30 分钟懒清理后 404→发送路径 history 重挂自愈。停拍时把任务从 followTasks 除名，`/ask/poll` 兜底循环 5s 内恢复挂起拍——askSeen 在线心跳不断，空闲期孤儿提问/审批卡照常进面板（驻泊时代的放行代价一并消除）。执行中（type=progress）行为不变：25s 挂起长轮询、新事件秒级返回。SSE 模式空闲本就零流量，不受影响。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.29 变更摘要（2026-12-11）
+
+1. **poll 响应加 `type` 字段：对齐 DSH 流式语义（progress/done）**：外部消费者判回合态此前需理解 `status` 枚举（running/chat/error），现 poll 响应顶层携带 `type`——`"progress"`（回合进行中）/ `"done"`（回合已结束），与 DSH 流的 `{type:"done"}` 语义一致。仅 poll 响应携带：SSE 帧的 `type` 固定 `"snapshot"`（面板协议，帧封装展开顺序决定快照体不能带同名字段），面板 `pollSnapshot` 消费侧本就自行覆盖回 `"snapshot"`，双通道互不影响。事件级类型见 0.9.28 的 `kind`。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.28 变更摘要（2026-12-11）
+
+1. **事件加 `kind` 类型标签：step/answer/user/notice**：外部 API 消费者（不走面板）此前只能靠 `user`/`md` 布尔位与文本前缀猜事件类型，现每条事件显式携带 `kind`——`pushEvent` 按既有布尔位自动派生（user→`user`、md→`answer`、其余 `step`），系统提示类调用点（已停止/已提交/回合异常/任务失败/DSH 侧新回合跟随/复核转后台/MCP 任务创建等 13 处）显式标 `notice`。纯增量元数据：面板渲染仍走 `user`/`md` 位，渲染行为零变化；历史回放经同一管线自动派生，新旧事件标签一致。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.27 变更摘要（2026-12-11）
+
+1. **修复兜底驻泊时机错误：执行中反而不 poll、结束后反而在 poll（「续聊收不到回复」的第二个根因）**：0.9.25 的空闲驻泊误写成 chat 分支无条件生效——回合 running 期间首拍快照带回后循环即睡 10 分钟，整回合不再发 poll，DSH 侧已生成的回复面板全部收不到；而回合结束后驻泊拍仍每 10 分钟一发。表现与需求恰好相反（玉柴实测：发消息后面板停在首拍，DSH web 已出完整回答）。现修正为仅**空闲态**（`status !== "running"`）驻泊：running 期间保持挂起长轮询（25s 挂住、新事件服务端立即唤醒返回，毫秒~秒级），空闲才驻泊 10 分钟拍一拍（lastPoll 保活防 30 分钟懒清理 + DSH web 侧续聊懒同步；面板自己续聊走重拉 pollLoop 既有路径，无需等驻泊醒）。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.26 变更摘要（2026-12-11）
+
+1. **默认禁用 SSE：不再发任何 `/stream` 探测请求**：玉柴网关下 SSE 实测不可用（`/stream` 直接拒连红），继续探测只会在网络面板刷红、徒增「是不是在搞事」的观感。现 `transport` 配置默认归一化为纯轮询（启动、初始挂载、visibility 变化、兜底期间低频探测均**从不发起 SSE 请求**，探测定时器不启动）；仅显式 `data-transport="sse"` 或 `"auto"` 才启用实时通道。原 `"poll"` 钉死值继续兼容（等价于默认）。
+2. **修复续聊后面板收不到回复（兜底永不启动的根因）**：网关对 `/stream` 是**直接拒连**而非挂起时，`streamEnsure` 走的是「清看门狗 → scheduleReconnect」分支，`sseBlocked` 永不置位、`startPollFallback` 永不启动，续聊唤醒的快照请求在 `snapWaiters` 上永久空等——面板表现即「发出去、收不回」。现引入 `readySeenAt` 跟踪 + 连续 2 拍无 ready 帧计数：失败达阈值即调 `enterPollFallback()`（置兜底态、唤醒等待者、启动长轮询、状态栏提示「实时通道不可用，已切换轮询模式」），拒连/半死连接/缓冲三种网关形态全部收敛到兜底。
+3. **折叠条默认展开（「不要自动复合」）**：回合结束把离线归档灌入折叠条时显式 `det.open = true`——过程归档时序不变，仅默认展开呈现，用户仍可手动收起。
+4. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.25 变更摘要（2026-12-11）
+
+1. **兜底长轮询空闲驻泊：对话空闲态不再无限轮询**：玉柴反馈「已完成（chat 态）就不要 poll 了」。兜底模式下任务对话空闲拍原为 25s 一拍无限守（2.4 条/分钟永不停止），现驻泊 10 分钟拍一拍：①`lastPoll` 保活防 30 分钟懒清理（任务被清后续聊/历史会 404）②DSH web 侧续聊的懒同步。面板自己发续聊走「无等待者重拉 pollLoop」既有路径（新循环 ++pollGen 令旧驻泊失效自灭），无需显式唤醒。SSE 模式空闲本就零流量，不走此分支。
+2. **ask 心跳静默 + 任务轮询代刷心跳**：有跟随任务时 `/ask/poll` 循环静默（每 5s 查一次跟随表、不发请求）——任务长轮询拍经 `pollRoute` 顺带刷新 `askSeen` 面板在线心跳（`respond()` 一行），孤儿卡在线判定共用；无跟随任务才恢复挂起拍。效果：任务活跃/挂卡期间网络面板从 2 条 pending 流降至 1 条；驻泊窗口（10 分钟）内 DSH 自发会话的孤儿卡可能因面板「离线」放行官方 UI（绑定任务的提问/审批卡不受影响，其挂住拍每 25s 刷心跳）。
+3. 冒烟：stream-hub 15/15、dup-guard 11/11、poll-cursor 14/14 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.24 变更摘要（2026-12-11）
+
+1. **长轮询卡游标：挂卡稳态降到 25s 一拍（理论下限）**：0.9.23 用客户端节流把挂卡期请求压到约 12 条/分钟/循环，但根因在服务端秒回条件——`/task/:id/poll` 只要有活跃提问/审批卡就立即返回，卡持续存在期间每拍都秒回。现引入卡游标：面板随请求携带 `seenQ`（已见提问卡 callId）/ `seenA`（已见审批卡 id），服务端仅当「卡新增或变化」才秒回，「面板已见的持续卡」与无卡同拍挂满 25s（卡被答/撤时各增删处的 wakePoll 唤醒不变，毫秒级感知）。审批卡补稳定 `id` 字段（官方 callId 或生成值），随快照透传。不传游标的旧外部消费者行为零变化；0.9.23 的秒回节流保留作双保险。效果：挂卡稳态 12 条/分钟 → **2.4 条/分钟**（与无卡空闲相同），事件实时性不变。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.23 变更摘要（2026-12-11）
+
+1. **长轮询兜底秒回节流：修复挂卡期请求风暴**：玉柴 QAS 实测，任务存在活跃提问/审批（或待处理态）时 `/task/:id/poll` 按设计立即返回而不挂住，而兜底循环「成功即重挂」，两个立即叠加成请求风暴（挂卡期间 70s 213 条）。现任务快照与孤儿卡两条循环均加秒回节流：凡服务端 <2s 秒回（没挂住），内容有变隔 1s 再挂（新事件尽快进消费路径）、内容没变隔 5s 再挂（活跃卡持续挂着的稳态）；服务端正常挂住 25s 的拍零开销不受影响。效果：挂卡稳态从约 3 条/秒降至约 12 条/分钟/循环，事件实时性不变（真变化仍毫秒级返回，仅重挂间隔受节流）。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11 回归通过；`node --check` 与双产物构建通过。
+
+## 版本 0.9.22 变更摘要（2026-12-11）
+
+1. **ask 轮询挂起式：网络面板稳态仅 2 条 pending**：0.9.21 长轮询兜底模式下，任务快照已走挂起式 `GET /task/:id/poll`，但孤儿提问/审批卡仍是每 3s 一次的间隔轮询 `GET /ask/poll`（每分钟约 20 条请求刷屏网络面板）。现 relay 侧改回挂起式（仿 `/task/:id/poll` 的 waiter/唤醒模式）：有可展示的孤儿卡立即返回、没有则挂起等唤醒，最长 25s 空手返回，响应形状与鉴权零变化；面板侧 3s 间隔心跳改为「返回即渲染、立刻重挂下一发」的挂起循环（成功无延时，失败退避 2s，鉴权/404 停循环，世代守卫防残留）。唤醒源收口在 `holdForPanel` 的入池/出池两处（新卡、答/撤/超时/中止/离线放行全覆盖），新卡毫秒级送达。配套：挂起期间 relay 每秒自行续 `askSeen` 心跳（面板无需另发，防挂起后半程被 2s 离线扫描误判放走孤儿卡），`ASK_ONLINE_MS` 12s → 30s（≥ 挂起时长 + 余量）；`stopPollFallback` 时主动 abort 在途挂起请求，立刻释放同域连接。0.8.19 曾因同域连接配额改短轮询——现任务快照兜底已同样挂起，边际只多这一条，且该模式属兜底/显式钉死知情启用。
+2. **`data-transport="poll"` 接入属性：钉死轮询模式**：网关缓冲 SSE 且无网关配置权限的部署，在 script 标签加 `data-transport="poll"` 即彻底禁用 SSE 通道——启动直接进兜底态（任务快照走 `/task/:id/poll`、孤儿卡走挂起式 `/ask/poll`），`streamEnsure` 入口短路，初始挂载/visibility 变化/兜底期间低频探测**从不发起任何 SSE 请求**，探测定时器不启动；状态栏提示一次「轮询模式（实时通道已禁用）」。仅识别 `"poll"`，其他值忽略走自动探测（ready 看守判定）；不带该属性时 SSE 正常路径行为零改动。
+3. 冒烟：stream-hub 15/15、dup-guard 11/11 回归通过；`node --check` 与双产物构建（panel/dsh-assistant.min.js、extension/content/loader.js）通过。
+
+## 版本 0.9.21 变更摘要（2026-12-11）
+
+1. **SSE ready 看守 + 自动回退 HTTP 长轮询（坏网关零配置可用，玉柴 QAS 场景）**：部分业务网关会缓冲流式响应——`/stream` 连接挂着但一个字节都不吐，ready 帧到不了面板，clientId 拿不到、`/stream/sub` 全 404、推送全瘫，而用户通常没有网关配置权限。现面板发起 SSE 连接后启动 **8 秒 ready 看守**，超时未见 ready 帧即掐掉该流并自动回退既有长轮询端点：任务快照改走 `GET /task/:id/poll`（响应即快照本体，与 SSE snapshot 帧同形，补 `type` 后接进原消费路径，秒级延迟）；孤儿提问/审批卡每 3s 轮 `GET /ask/poll`（兼作 relay 侧「面板在线」心跳，必须持续跑）。ready 在后续探测连接上正常到达即自动恢复实时推送并停掉兜底（世代号防旧心跳残留）。配套两处：① **帧级看门狗**——SSE 建立后连续 45s 无任何帧（relay 心跳 15s 一帧）即掐线重连，防网关半死连接；② relay `askOnline` 判定改为 **hub 在线或 `/ask/poll` 心跳新鲜二者取或**——长轮询模式下没有 SSE 连接，仅凭 hub 判定会在 2s 内把提问卡/审批卡放走官方 UI。原 60s 断连降级语义保留不动（兜底模式下不启用，防误杀正常工作的轮询监听）；SSE 正常路径行为零改动。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11 回归通过；`node --check` 与双产物构建（panel/dsh-assistant.min.js、extension/content/loader.js）通过。
+
+## 版本 0.9.20 变更摘要（2026-12-11）
+
+1. **CORS 补强：`ACAO: *` 改为按请求回显 Origin（方式二跨域接入适配）**：存在页面与代理不同域且改不了的部署（业务页面与网关分属两域），`*` 的两个硬伤——① 不能随凭证（`credentials:include` 的请求被浏览器直接拒绝，网关若要求业务 cookie 随行即全挂）；② 部分严格网关/WAF 预检校验不认 `*`。现 server 入口统一按 Origin 回显（无 Origin 的 curl/外部 API 消费者回退 `*`）+ `allow-credentials: true` + `vary: origin`（防代理缓存串源）；实现上把 `allow-origin` 从静态 `CORS_HEADERS` 摘出收口到 `createServer` 入口一处 `setHeader`，与各路由 writeHead 头自动合并，覆盖 JSON/SSE/文件/图片/MCP 全部端点及 401/429/500 错误响应，后续新增路由不可能漏带。relay 鉴权是 Bearer token（方式二由代理注入），不依赖 cookie，回显任意 Origin 无越权面。wizard 静态资源保留 `*`（script 标签加载不带凭证，无需回显）。
+2. 冒烟：setHeader/writeHead 合并语义实测（回显 Origin、无 Origin 回退 `*`、路由头共存）；stream-hub 15/15 回归通过。
+
+## 版本 0.9.19 变更摘要（2026-12-11）
+
+1. **修复提问卡/审批卡有时不弹出（120s 固定超时撤卡）**：绑定任务的 `ask_user_question`/越权审批接管器原设 120s 固定超时——用户读长报告等场景超时未答即撤卡放行官方 UI；而撤卡后 agent 阻塞在提问上、事件流静止，投影兜底扫描不再触发，面板**永久丢卡**，agent 之后按空结果自行继续（表现即日志里有「执行：ask_user_question」却始终不弹卡，且可能连环重问）。现绑定任务卡改为**面板在线一直持卡等回答/审批，不设上限；面板离线（关页/断连 2s 内）才撤卡放行官方兜底**，对齐孤儿卡 `ensureAskSweep` 语义；孤儿卡（DSH 自发会话）保持 120s 不变。伴生的「120s 边界提交回答撞 409 callId 已过期 → agent 收不到答案重问」竞态随超时移除一并消失。
+2. 冒烟：stream-hub 15/15、dup-guard 11/11 回归通过。
+
 ## 版本 0.9.18 变更摘要（2026-12-08）
 
 1. **修命令重复投递导致页面重复执行 + 410 噪音**：命令投递是至少一次语义（回传才结算，重连/对账的快照会重发未结算命令），QAS 实测同一 `browser_execute_js`（读 Admin-Token、fetch getDoeInfo）被重复投递执行，重复结果回传被 relay 410 拒收（`task/result` 大量 410）。现面板按 commandId 做结果缓存（sessionStorage，容量 50 条，跨导航存活）：重复投递不再执行——点击/提交类命令杜绝重复触发真副作用——直接回传缓存结果，未结算则正常结算、已结算静默丢弃。
