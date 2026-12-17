@@ -1644,8 +1644,10 @@ ${assetScripts}
       for (const b of blocks) {
         if (/reason|think/i.test(String(b?.type ?? ""))) {
           const rt = String(b?.text ?? b?.reasoning ?? "").trim().replace(/^思考[：:]\s*/, "");
-          // 原生风格：思考块收成可展开的「思考」行（与 DSH web 折叠条内一致）
-          if (rt) regJsEl(ev.js, addStep(`思考：${rt.slice(0, 2000)}`));
+          // 原生风格：思考块收成可展开的「思考」行（与 DSH web 折叠条内一致）。
+          // 不截断（0.10.31 用户反馈：面板思考只有 DSH 的一半）——此前 slice(0,2000) 把长思考拦腰砍断，
+          // relay 侧本就完整透传，DOM 渲染整段文本没有压力，与 DSH web 全量显示对齐
+          if (rt) regJsEl(ev.js, addStep(rt||''));
         } else if (b?.type === "text") {
           const t = String(b?.text ?? "").trim();
           if (!t) continue;
@@ -1681,6 +1683,12 @@ ${assetScripts}
       try {
         const pargs = JSON.parse(a);
         desc = String(pargs?.description ?? pargs?.cmd ?? pargs?.command ?? "").split("\n")[0].slice(0, 120);
+        // 读取类工具行显示目标文件路径（0.10.32 用户反馈对齐 DSH「读取 · 路径」样式）：
+        // read 的参数是文件路径不在 desc 提取清单里，此前整行只剩「⊘ read」，完成后还统一挂「已完成」毫无信息量
+        if (isRead) {
+          const rp = String(pargs?.path ?? pargs?.file_path ?? pargs?.filePath ?? pargs?.file ?? pargs?.target ?? "").trim();
+          if (rp) desc = rp.slice(0, 160);
+        }
       } catch {}
       const row = document.createElement("div");
       row.className = "step"; // 平铺过程行（同灰调），回合结束随 collapseProcess 折进折叠条
@@ -1690,7 +1698,7 @@ ${assetScripts}
       st.className = "tstat";
       st.textContent = " · 运行中";
       row.appendChild(st);
-      toolCallRows.set(String(nd.callId ?? ""), { row, st }); // result 按 callId 原地更新状态
+      toolCallRows.set(String(nd.callId ?? ""), { row, st, isRead }); // result 按 callId 原地更新状态
       stepsEl.appendChild(row);
       parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
       regJsEl(ev.js, row);
@@ -1702,6 +1710,10 @@ ${assetScripts}
         // 已完成的工具行执行中直接隐藏（0.10.28 用户反馈：过程里「xxx · 已完成」小字不要刷屏）；
         // 回合结束 collapseProcess 收进折叠条时恢复显示（折叠条默认收起，展开可见全量过程）
         if (nd.error) call.st.textContent = " · 出错";
+        else if (call.isRead) {
+          call.st.textContent = ""; // 读取行完成后路径即信息本体，不再追加「已完成」（0.10.32）
+          call.row.classList.add("done-hide"); // 与其他工具行同策略：执行中隐藏，折叠条展开可见
+        }
         else {
           call.st.textContent = " · 已完成"; // 折叠条展开时状态字必须正确（执行中该行被 done-hide 隐藏）
           call.row.classList.add("done-hide");
@@ -3597,7 +3609,7 @@ ${assetScripts}
       <label>Relay Token</label><input class="s-token" value="${esc(cfg.apiKey)}"${isExt ? "" : " disabled"}>
       <label>工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws" value="${esc(cfg.workspace)}" placeholder="/绝对路径/到/工作区"${isExt ? "" : " disabled"}>
       <label>智能等级</label>
-      <select class="s-scope"><option value="dshonly">L0：纯 DSH（不触碰页面）</option><option value="none">L1：仅问答（不触碰页面）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}</select>
+      <select class="s-scope"><option value="dshonly">L0：纯 DSH（页面只读）</option><option value="none">L1：仅问答（页面只读）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}</select>
       <label>特效（会话级，随会话保存切换；未设置时回落页面全局）</label>
       <select class="s-fx"><option value="">未设置（回落全局）</option><option value="1">开（模拟光标 + 操作特效）</option><option value="0">关（静默执行）</option></select>
       <label>本会话 prompt（随会话保存切换，与页面全局 prompt 拼接后随任务下发）</label><textarea class="s-prompt" placeholder="当前会话的专属要求，如输出格式、固定流程">${esc(sessPrompt)}</textarea>

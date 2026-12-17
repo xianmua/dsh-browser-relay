@@ -20532,7 +20532,9 @@ ${r}
               p.required ||
               p.hasAttribute("required") ||
               p.getAttribute("aria-required") === "true" ||
-              p.closest(".el-form-item.is-required")
+              p.closest(".el-form-item.is-required, .is-required") ||
+              // antd 必填星标类挂在 label 上不在 input 祖先链，必须回到 .ant-form-item 容器里找（0.10.36）
+              p.closest(".ant-form-item")?.querySelector(".ant-form-item-required")
             )
               N.attributes["data-dsh-state"] = "required";
           } catch {}

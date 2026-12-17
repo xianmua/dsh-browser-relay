@@ -35,7 +35,7 @@
   "title": "页面标题（可选）",
   "pageKey": "页面经验 key（可选）",
   "customPrompt": "用户附加要求（可选）",
-  "aiLevel": "none|page|site|dsh|all（可选，默认 dsh）",
+  "aiLevel": "dshonly|none|page|site|dsh|all（可选，默认 dsh；dshonly=L0 纯 DSH 页面只读，none=L1 仅问答页面只读，page=L2 本页面读写，site=L3 站内浏览，dsh=L4 页面+DSH 工具，all=L5 全量仅扩展版；页面版封顶 L4）",
   "workspace": "工作区路径（可选）"
 }
 ```
