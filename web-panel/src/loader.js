@@ -199,6 +199,11 @@ export function mountPanel(init = {}) {
       .srow .s-time { color: #666; flex-shrink: 0; width: 118px; font-variant-numeric: tabular-nums; }
       .srow .s-del { border: none; background: none; cursor: pointer; color: #bbb; font-size: 13px; padding: 2px 4px; line-height: 1; border-radius: 4px; flex-shrink: 0; width: 22px; text-align: center; }
       .srow .s-del:hover { color: #c5221f; background: #fdecea; }
+      .srow .s-badge { flex-shrink: 0; font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 8px; background: #e4efff; color: #2b6cb0; }
+      .srow .s-badge.wait { background: #ffe9d6; color: #c05621; }
+      .sessions { position: relative; }
+      .sessions .dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #e6732a; display: none; }
+      .sessions .dot.show { display: block; }
       .newchat { border: none; background: none; cursor: pointer; color: #666; padding: 4px; border-radius: 6px; line-height: 0; margin-right: 2px; }
       .newchat:hover { color: #333; background: #f0f0f0; }
       .newchat svg { width: 15px; height: 15px; }
@@ -460,6 +465,7 @@ export function mountPanel(init = {}) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <button class="sessions" title="会话列表">
+            <span class="dot"></span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
           </button>
           <button class="settings" title="设置（Relay 地址 / Token / 工作区 / 智能等级 / 自定义 prompt）">
@@ -646,7 +652,18 @@ export function mountPanel(init = {}) {
   }
 
   // ---------- 待发送：任务执行中输入的消息排队暂存（可单条撤回），回合结束自动补发 ----------
-  const pendingQueue = [];
+  // 队列按会话隔离（多会话并行）：pendingQueue 始终指向当前显示会话的队列，切走的会话暂存、切回时恢复
+  let pendingQueue = [];
+  const pendingBySess = new Map(); // sessionId → 该会话切走时暂存的队列
+  function stashPending(sessionId) {
+    if (sessionId && pendingQueue.length) pendingBySess.set(sessionId, pendingQueue);
+    pendingQueue = []; // 尚未建出会话（建任务 RTT 窗口）的排队没有归属，丢弃
+  }
+  function restorePending(sessionId) {
+    pendingQueue = pendingBySess.get(sessionId) || [];
+    renderPending();
+  }
+  let cmdEpoch = 0; // 切换会话递增：正在执行的旧会话批量命令据此中断后续步骤
   let autoFlush = false; // 自动补发进行中：绕过「执行中排队」判断（终态瞬间 stopBtn 可能尚未复位）
   let pendingCollapsed = false; // 待发送列表折叠态（面板重建后回到展开）
   function renderPending() {
@@ -1718,20 +1735,28 @@ ${assetScripts}
   // 那张文件卡（deliverables/presented 的最新一次）。历史回合的文件不出（不逐回合出卡、不累积、不合并），
   // 新回合有交付就整体替换，并与 DSH 该回合文件卡逐项一致
   let pendingDelivFiles = null;
+  let pendingDelivTurn = -1; // 这批文件所属的回合号（turn/start 计数）：回合已翻篇就不再落位
+  let turnNo = 0; // 回合号：每个 turn/start 递增（回放与 live 同口径）
+  let sawTurnStart = false; // 事件流里没出现过 turn/start（旧记录）：退化为按用户消息计回合
   function finalizeTurnEnd(mdEl, files) {
     if (!mdEl && !files?.length) return; // 空收口（回放后首拍重复 done/兜底拍）：不打断在途落位（0.10.27 实测回放落位被此处 clearTimeout 误杀）
     clearTimeout(turnEndTimer);
-    if (files?.length) pendingDelivFiles = files; // 整体替换：只保留最近一次 present 的文件
+    if (files?.length) {
+      pendingDelivFiles = files; // 整体替换：只保留最近一次 present 的文件
+      pendingDelivTurn = turnNo;
+    }
     if (!mdEl && !pendingDelivFiles?.length) return;
     const t0 = Date.now();
     const placeNow = (target) => {
       stepsEl.querySelectorAll(".step.md > .act-bar").forEach((b) => b.remove()); // 操作条只留最后一段（旧条作废语义不变）
       attachActionBarTo(target);
       if (pendingDelivFiles?.length) {
-        stepsEl.querySelectorAll(":scope > .step.deliv").forEach((r) => r.remove()); // 旧回合的文件行撤掉，全流只留最近一次交付
-        const row = addDelivRow(pendingDelivFiles);
-        if (row) target.after(row); // 文件行在最后一段回答之后
+        const files = pendingDelivFiles;
         pendingDelivFiles = null;
+        if (pendingDelivTurn !== turnNo) return; // 文件所属回合已翻篇（其后有新回合）：不能挂到新回合的回答下面
+        stepsEl.querySelectorAll(":scope > .step.deliv").forEach((r) => r.remove()); // 旧回合的文件行撤掉，全流只留最近一次交付
+        const row = addDelivRow(files);
+        if (row) target.after(row); // 文件行在最后一段回答之后
       }
     };
     const step = () => {
@@ -1757,8 +1782,13 @@ ${assetScripts}
     // 回合末事件时间（user/message 是新回合起点，不能并入上一回合末——否则无 done 收尾、折叠发生在
     // 下一条 user/message 的回合会把「等待下一条消息」的间隔算进用时）
     if (ev.type !== "user/message" && ts > turnLastTs) turnLastTs = ts;
+    if (ev.type === "turn/start") {
+      turnNo++; // 回合计数：文件行只落在交付它的那个回合下面
+      sawTurnStart = true;
+    }
     if (ev.type === "user/message") {
       flushEnvelopeAnswer(true); // 上一回合交付先落地（collapseProcess 用旧首末时间算耗时），再开新回合气泡
+      if (!sawTurnStart) turnNo++; // 无 turn/start 的事件流：用户消息即回合边界
       turnFirstTs = turnLastTs = ts; // 新回合起点
       turnAnsTs = 0; // 新回合：回答完成时刻清零（防止串上一回合）
       // DSH 会往对话注入 user 角色的合成消息（后台作业通知「background job pwsh-xxx finished…」等，喂给 LLM 用），
@@ -2126,6 +2156,20 @@ ${assetScripts}
     );
 
   const pageKey = () => location.host + location.pathname; // 经验 key，去 query 防单据 id 碎片化
+
+  // 会话归属标识（0.11.3）：存 localStorage 的随机串，标在本浏览器新建的会话上。会话列表默认只显示
+  // 「本工作区 + 本浏览器新建」的会话；没有归属的旧会话照常显示（否则升级后历史会话全部消失）
+  const OWNER_KEY = "dshAiOwner";
+  const ownerId =
+    (() => {
+      try { return localStorage.getItem(OWNER_KEY); } catch { return ""; }
+    })() ||
+    (() => {
+      const id = crypto.randomUUID?.() ?? `o${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      try { localStorage.setItem(OWNER_KEY, id); } catch {}
+      return id;
+    })();
+  const isOwnSession = (s) => !s.owner || s.owner === ownerId;
 
   // ---------- 页面命令执行器 ----------
   let pc = null;
@@ -2575,12 +2619,16 @@ ${assetScripts}
       if (!steps.length) return { ok: false, message: "browser_batch：steps 为空" };
       const results = [];
       const succeeded = []; // 成功步骤原文：relay 存剧本用（剔除失败步）
+      const epoch = cmdEpoch;
       for (const [i, s] of steps.entries()) {
-        if (cancelRequested)
+        if (cancelRequested || epoch !== cmdEpoch) // 手动停止，或用户已切到其他会话（后台会话不碰页面）
           return {
             ok: false,
             succeededSteps: succeeded,
-            message: `已手动停止（第 ${i + 1} 步起共 ${steps.length - i} 步未执行）`,
+            message:
+              epoch !== cmdEpoch
+                ? `用户已切换到其他会话，后台会话不能操作页面（第 ${i + 1} 步起共 ${steps.length - i} 步未执行）`
+                : `已手动停止（第 ${i + 1} 步起共 ${steps.length - i} 步未执行）`,
           };
         const r = await runTool(s?.tool, s?.args ?? {});
         results.push(`第${i + 1}步 ${s?.tool}：${r.ok ? "成功" : `失败（${r.message}）`}`);
@@ -2632,6 +2680,9 @@ ${assetScripts}
     chatMode = false;
     answeredApprovals.clear(); // 新任务不再受上一任务已答审批影响（同工具同理由的新审批须正常弹卡）
     pendingDelivFiles = null; // 切会话/新开：上个会话未落位的交付文件不带到新会话（0.10.51）
+    pendingDelivTurn = -1;
+    turnNo = 0; // 回合计数按会话事件流各自从 0 起：新会话有没有 turn/start 要重新判定
+    sawTurnStart = false;
     sessionStorage.removeItem("dshAiTask");
     setRunning(false);
     setDialogHook("off");
@@ -2643,7 +2694,19 @@ ${assetScripts}
       /* 清理失败不影响任务收尾 */
     }
     hideQuestion();
+    qCallId = ""; // 提问卡游标随会话清空：切回仍在等待回答的会话时，同一 callId 的卡要能重新画出
     hideApproval();
+    approvalKey = "";
+  }
+  // 切走当前会话（多会话并行）：回合不再停止，在后台继续执行；登记为后台会话跟踪状态
+  function leaveActiveSession() {
+    cmdEpoch++;
+    if (activeSessionId && !stopBtn.hidden) {
+      bgSess.set(activeSessionId, { q: false, a: false, told: false });
+      startBgWatch();
+    }
+    stashPending(activeSessionId);
+    renderPending();
   }
   // 会话未结束也可切换：先自动停掉进行中的回合（等同点停止，pending 命令由 relay 收敛、会话保留可切回续聊）
   async function stopRunningTurn() {
@@ -2679,6 +2742,7 @@ ${assetScripts}
   // relay 重启会清空内存里的任务记录：面板侧旧 taskId 失效属非致命。
   // DSH 侧会话本体仍在——凭 sessionId 自动重挂即可无损恢复对话；重挂失败才降级解绑（告警黄）引导走历史会话
   const TASK_GONE_RE = /不存在或已清理/;
+  const TAB_MISMATCH_RE = /tabKey 不匹配/; // 轮询 403：会话已被别的标签页接管（面板自动接管回来）
   async function taskGone() {
     const sid =
       activeSessionId ||
@@ -2850,6 +2914,7 @@ ${assetScripts}
     const prev = loadSessionList().find((s) => s.sessionId === entry.sessionId);
     if (prev && entry.prompt === undefined) entry.prompt = prev.prompt; // 未显式给 prompt 时保留旧值（切换回放路径）
     if (prev && entry.fx === undefined) entry.fx = prev.fx; // 同上，特效会话级值
+    if (!entry.owner) entry.owner = prev?.owner || ownerId; // 归属只在新建时定：已有会话被别人续聊/改设置不转移归属
     const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
     list.unshift(entry);
     localStorage.setItem(SESS_KEY, JSON.stringify(list.slice(0, SESS_CAP)));
@@ -2877,9 +2942,12 @@ ${assetScripts}
     try {
       // 配置了工作区时服务端过滤下发（0.9.7 可选 ?ws=）：减包体/减跨区暴露；不带参数回全量（旧 relay 兼容，
       // 服务端不认参数也照常全量）。全量仅进本地缓存，展示层始终按本机工作区过滤（0.10.48，空工作区=未分组组）
+      // owner（0.11.3）：同时只下发本浏览器新建的会话 + 无归属的旧会话
       const cfg = await readCfg();
       const ws = String(resolveWs(cfg) || "").trim();
-      const d = await api(`/sessions-registry${ws ? `?ws=${encodeURIComponent(ws)}` : ""}`);
+      const q = new URLSearchParams({ owner: ownerId });
+      if (ws) q.set("ws", ws);
+      const d = await api(`/sessions-registry?${q}`);
       if (!Array.isArray(d?.sessions)) return;
       const byId = new Map(loadSessionList().map((s) => [s.sessionId, s]));
       let changed = false;
@@ -2911,6 +2979,63 @@ ${assetScripts}
   function hideSessions() {
     sessboxEl.classList.remove("show");
   }
+  // ---------- 后台会话跟踪（多会话并行）----------
+  // 切走的会话回合在 relay 侧继续执行（仅限不碰页面的任务）。这里按 5s 一拍批量查状态：
+  // 回合结束/出现提问/审批时提醒一次，会话列表按钮亮圆点、列表行显示标记；全部空闲后停止查询
+  const BG_KEY = "dshAiBgSessions"; // 页面刷新后恢复跟踪
+  const bgSess = new Map(); // sessionId → { q, a, told }（只记回合未结束的后台会话）
+  let bgTimer = 0;
+  let bgBusy = false;
+  function saveBg() {
+    try {
+      sessionStorage.setItem(BG_KEY, JSON.stringify([...bgSess.keys()]));
+    } catch {}
+    $(".sessions .dot").classList.toggle("show", bgSess.size > 0);
+  }
+  function bgLabel(sessionId) {
+    return (loadSessionList().find((s) => s.sessionId === sessionId)?.title || "").slice(0, 16) || `…${sessionId.slice(-6)}`;
+  }
+  function startBgWatch() {
+    if (!bgSess.size) return;
+    if (!bgTimer) bgTimer = setInterval(() => refreshBg(false), 5000);
+    void refreshBg(false);
+  }
+  async function refreshBg(all) {
+    if (bgBusy || !bgSess.size) return;
+    bgBusy = true;
+    const ids = new Set(bgSess.keys());
+    if (all) for (const s of loadSessionList()) if (s.sessionId) ids.add(s.sessionId); // 抽屉打开：整列表对账一次
+    try {
+      const d = await api(`/sessions-status?ids=${encodeURIComponent([...ids].join(","))}`);
+      for (const sessionId of ids) {
+        if (sessionId === activeSessionId) continue; // 当前显示的会话不算后台会话
+        const st = d?.statuses?.[sessionId];
+        if (st?.status === "running") {
+          const rec = bgSess.get(sessionId) || { q: false, a: false, told: true }; // 整列表对账新发现的执行中会话：不重复提醒
+          bgSess.set(sessionId, rec);
+          rec.q = !!st.question;
+          rec.a = !!st.approval;
+          if (!rec.told && (rec.q || rec.a)) {
+            rec.told = true;
+            setStatus(`后台会话「${bgLabel(sessionId)}」等待${rec.q ? "回答" : "审批"}，请在会话列表点开处理`);
+          }
+        } else if (bgSess.delete(sessionId)) {
+          // 回合已结束（已完成/已停止/已失败）或 relay 已无记录：结束跟踪并提醒
+          setStatus(`后台会话「${bgLabel(sessionId)}」${st?.statusText || "回合已结束"}，可在会话列表点开查看`);
+        }
+      }
+    } catch (e) {
+      if (/HTTP 404/.test(String(e?.message ?? ""))) bgSess.clear(); // 旧 relay 无此接口：放弃跟踪
+    } finally {
+      bgBusy = false;
+    }
+    saveBg();
+    if (!bgSess.size && bgTimer) {
+      clearInterval(bgTimer);
+      bgTimer = 0;
+    }
+    if (sessboxEl.classList.contains("show")) renderSessions();
+  }
   // 当前页面应使用的会话工作区：workspaceMap 按路由命中目录，否则单路径配置（空=不分组）
   function resolveWs(cfg) {
     return cfg.workspaceMap
@@ -2928,7 +3053,8 @@ ${assetScripts}
     // 工作空间隔离（0.9.4，0.10.48 收紧）：始终按本机工作区过滤——配置了只显示同工作区；
     // 未配置 = DSH 默认「未分组」组（ws 为空/无标记的旧条目都归这组），不再回全量（全量共享登记簿
     // 会把其他工作空间的会话全部列出来，实测串场）。无字段旧条目 (s.ws||"") 归一为空组
-    const list = loadSessionList().filter((s) => (s.ws || "") === ws);
+    // 再叠加归属过滤（0.11.3）：只显示本浏览器新建的会话，无归属的旧会话照常显示
+    const list = loadSessionList().filter((s) => (s.ws || "") === ws && isOwnSession(s));
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "empty";
@@ -2949,6 +3075,14 @@ ${assetScripts}
       const time = document.createElement("span");
       time.className = "s-time";
       time.textContent = fmtTime(entry.ts);
+      const bg = bgSess.get(entry.sessionId); // 后台会话标记：等待回答/审批 > 执行中
+      if (bg) {
+        const badge = document.createElement("span");
+        badge.className = `s-badge${bg.q || bg.a ? " wait" : ""}`;
+        badge.textContent = bg.q ? "待回答" : bg.a ? "待审批" : "执行中";
+        badge.title = "该会话在后台运行（不能操作页面）；点开切回即可回答或继续操作页面";
+        row.append(badge);
+      }
       const del = document.createElement("button");
       del.className = "s-del";
       del.textContent = "✕";
@@ -2971,17 +3105,15 @@ ${assetScripts}
     setboxEl.classList.remove("show"); // 与设置抽屉互斥（同一停靠位）
     renderSessions();
     void mergeRemoteSessions(); // 打开即刷新登记簿（在途防重；完成后自动重绘），列表始终以最新为准
+    void refreshBg(true); // 打开即刷新各会话执行/待回答标记
     sessboxEl.style.width = panel.getBoundingClientRect().width + "px"; // 宽度对齐面板（面板可拖宽）
     sessboxEl.classList.add("show"); // 右侧抽屉：从右滑入盖住面板（收回向右）
   }
   // 切换到历史会话：拉取历史回放（relay 会按 sessionId 重挂被清理的记录），此后与 live 会话无异（可续聊/可操作页面）
+  // 多会话并行：被切走的会话回合不再停止，在后台继续执行（仅限不碰页面的任务，页面命令由 relay 拒绝）
   async function loadSession(entry) {
-    // 先清队列再停回合：stopRunningTurn 的等待窗口内轮询循环会看到终态并触发 flushNextPending，
-    // 若队列还在，排队消息会被补发进即将切走的会话（0.10.12 实测复发）
-    pendingQueue.length = 0; // 切会话丢弃待发送队列（属于上一个会话的排队内容）
-    renderPending();
-    await stopRunningTurn(); // 旧回合进行中也放行切换：先自动停掉（会话保留）
-    pollGen++; // 停掉当前任务轮询
+    leaveActiveSession(); // 旧回合登记为后台会话；其待发送队列按会话暂存
+    pollGen++; // 停掉当前任务轮询（仅停止面板侧跟随，relay 侧回合照常执行）
     resetTask();
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el);
     stepsEl.replaceChildren();
@@ -2997,6 +3129,9 @@ ${assetScripts}
       if (rebound) saveSessionEntry(entry); // 未重挂不回写：每次切会话/启动认领都 POST 登记簿纯属浪费（0.9.9）
       activeTaskId = d.taskId;
       activeSessionId = entry.sessionId;
+      bgSess.delete(activeSessionId); // 切回的会话由面板直接跟随，不再按后台会话跟踪
+      restorePending(activeSessionId);
+      saveBg();
       setSessPrompt(entry.prompt || ""); // 会话级 prompt 随会话切换
       setSessFx(entry.fx ?? ""); // 特效随会话切换
       sessionStorage.setItem("dshAiTask", String(d.taskId));
@@ -3061,10 +3196,7 @@ ${assetScripts}
 
   // 「+」开新会话：断开当前任务绑定（终止轮询），下一条输入新建任务会话；旧会话仍可在 DSH web UI 回看
   async function newChat() {
-    // 同 loadSession：先清队列再停回合，防终态 flush 把旧会话排队消息抢发进新会话
-    pendingQueue.length = 0; // 切新会话丢弃待发送队列（与切历史会话同规：旧会话排队的消息不能发进新会话）
-    renderPending();
-    await stopRunningTurn(); // 旧回合进行中也放行：先自动停掉（会话保留）
+    leaveActiveSession(); // 旧回合不停止，转后台继续执行（多会话并行）
     pollGen++; // 旧轮询循环检测到代际变化自行退出
     resetTask();
     clearAttach(); // 清掉未发送的粘贴附件（blob 预览一并释放）
@@ -3233,10 +3365,31 @@ ${assetScripts}
           if (reconSid) void loadSession({ taskId, sessionId: reconSid });
           else taskGone();
         }
+      } else if (TAB_MISMATCH_RE.test(String(e?.message ?? e)) && taskId === activeTaskId) {
+        void takeOverTask(taskId); // 同一会话在别的标签页/浏览器被打开过：自动接管回本标签页，不再红字停住
       } else halt(e);
     } finally {
       // 仅当代际仍最新才清存活标记：同任务重入（续聊重拉/接管）时旧循环退出，标记属于新循环不能动
       if (myGen === pollGen && liveLoopTask === taskId) liveLoopTask = 0;
+    }
+  }
+  // 自动接管（tabKey 不匹配）：relay 已把该会话改绑到别的标签页（会话列表里点开 = 改绑），
+  // 这里走同一条路径把会话绑回本标签页（history?tab= 只取其改绑副作用，不重放消息流），随后从断点继续跟随
+  async function takeOverTask(taskId) {
+    const sid =
+      activeSessionId || loadSessionList().find((s) => s.taskId === taskId)?.sessionId || "";
+    if (!sid) return;
+    try {
+      const d = await api(
+        `/task/${taskId}/history?sessionId=${encodeURIComponent(sid)}&tab=${encodeURIComponent(tabKey)}`,
+      );
+      if (taskId !== activeTaskId) return; // 等待期间用户已切到别的会话：不抢
+      activeTaskId = d.taskId;
+      sessionStorage.setItem("dshAiTask", String(d.taskId));
+      setStatus("会话已在当前标签页接管，继续执行");
+      pollLoop(d.taskId, lastSeqByTask.get(taskId) ?? 0);
+    } catch (e) {
+      if (taskId === activeTaskId) halt(e);
     }
   }
 
@@ -3335,8 +3488,8 @@ ${assetScripts}
       // 技能名 + 说明：落到下方按普通文本提交（无任务也走新任务链路，DSH 手势识别展开技能）
     }
     if (activeTaskId && !chatMode) {
-      // 旧任务回合未结束也可直接发起新任务：先自动停掉旧回合（会话保留），后续走新任务分支
-      await stopRunningTurn();
+      // 旧任务回合未结束也可直接发起新任务：旧回合不停止，转后台继续执行（多会话并行），后续走新任务分支
+      leaveActiveSession();
     }
     if (chatMode && activeTaskId) {
       // 会话续聊：同一会话提交新回合（可追问、可继续操作页面）
@@ -3446,6 +3599,9 @@ ${assetScripts}
       ensureLiveLine(); // 新任务同样起占位行（0.10.28 修复：此前只有续聊路径有，新任务全程无「深度求索中」动态行，长工具静默期像卡死）
       pollLoop(d.taskId);
     } catch (e) {
+      // 新任务没建出：刚转后台的旧会话仍是当前显示的会话，撤销后台登记
+      bgSess.delete(activeSessionId);
+      saveBg();
       // 本标签页已有进行中的任务（0.8.24）：自动认领接管，不再红字报错；
       // 用户刚输入的内容不丢——转入待发送队列，接管的回合结束后自动补发
       if (/该标签页已有进行中的任务/.test(String(e?.message ?? e))) {
@@ -3968,6 +4124,13 @@ ${assetScripts}
     }
   }
   const savedTask = Number(sessionStorage.getItem("dshAiTask")) || 0;
+  // 页面刷新后恢复后台会话跟踪（切走时仍在执行的会话）
+  try {
+    for (const sid of JSON.parse(sessionStorage.getItem(BG_KEY) || "[]"))
+      if (sid) bgSess.set(sid, { q: false, a: false, told: false });
+  } catch {}
+  saveBg();
+  startBgWatch();
   if (savedTask) {
     activeTaskId = savedTask;
     setRunning(true);
