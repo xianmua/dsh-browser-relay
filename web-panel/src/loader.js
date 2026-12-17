@@ -1735,12 +1735,30 @@ ${assetScripts}
   // 那张文件卡（deliverables/presented 的最新一次）。历史回合的文件不出（不逐回合出卡、不累积、不合并），
   // 新回合有交付就整体替换，并与 DSH 该回合文件卡逐项一致
   let pendingDelivFiles = null;
-  let pendingDelivTurn = -1; // 这批文件所属的回合号（turn/start 计数）：回合已翻篇就不再落位
+  let pendingDelivTurn = -1; // 这批文件所属的回合号（turn/start 计数）：收口时用来认领它自己回合的那段回答
+  let pendingDelivTarget = null; // 这批文件要挂的那段回答（被新一轮收口抢先时据此落位）
   let turnNo = 0; // 回合号：每个 turn/start 递增（回放与 live 同口径）
   let sawTurnStart = false; // 事件流里没出现过 turn/start（旧记录）：退化为按用户消息计回合
+  // 文件行插在某段回答后面（0.11.6：每轮交付的文件都留在所属回合的回答下面；同一回合再次交付整体替换）
+  function insertDelivRow(target, files) {
+    if (!target?.isConnected || !files?.length) return;
+    const nxt = target.nextElementSibling;
+    if (nxt?.classList.contains("deliv")) nxt.remove();
+    const row = addDelivRow(files);
+    if (row) target.after(row);
+  }
   function finalizeTurnEnd(mdEl, files) {
     if (!mdEl && !files?.length) return; // 空收口（回放后首拍重复 done/兜底拍）：不打断在途落位（0.10.27 实测回放落位被此处 clearTimeout 误杀）
+    const mdTurn = turnNo; // 这次收口所属的回合号（调用时机早于回合计数递增）
     clearTimeout(turnEndTimer);
+    // 上一轮的文件还没落位就又来了一轮收口（回放时各轮在同一拍内连续收口）：先把它们 synchronous 落到
+    // 自己回合的回答后面，不能被新一轮的文件整体替换掉（0.11.6：每轮交付的文件都保留）
+    if (pendingDelivFiles?.length) {
+      const staleFiles = pendingDelivFiles;
+      const staleTarget = pendingDelivTarget;
+      pendingDelivFiles = null;
+      if (staleTarget?.isConnected) insertDelivRow(staleTarget, staleFiles);
+    }
     if (files?.length) {
       pendingDelivFiles = files; // 整体替换：只保留最近一次 present 的文件
       pendingDelivTurn = turnNo;
@@ -1750,20 +1768,21 @@ ${assetScripts}
     const placeNow = (target) => {
       stepsEl.querySelectorAll(".step.md > .act-bar").forEach((b) => b.remove()); // 操作条只留最后一段（旧条作废语义不变）
       attachActionBarTo(target);
-      if (pendingDelivFiles?.length) {
-        const files = pendingDelivFiles;
-        pendingDelivFiles = null;
-        if (pendingDelivTurn !== turnNo) return; // 文件所属回合已翻篇（其后有新回合）：不能挂到新回合的回答下面
-        stepsEl.querySelectorAll(":scope > .step.deliv").forEach((r) => r.remove()); // 旧回合的文件行撤掉，全流只留最近一次交付
-        const row = addDelivRow(files);
-        if (row) target.after(row); // 文件行在最后一段回答之后
-      }
+      insertDelivRow(target, pendingDelivFiles);
+      pendingDelivFiles = null;
     };
     const step = () => {
       if (mdEl && !mdEl.isConnected) { pendingDelivFiles = null; return; } // 会话已切换/元素离场，放弃本次落位
       const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
-      const target = mdEl && mds.includes(mdEl) ? mdEl : mds[mds.length - 1];
-      if (!target || !target.textContent.trim()) {
+      let target = mdEl && mds.includes(mdEl) ? mdEl : mds[mds.length - 1];
+      // 在途文件属于更早的回合（那一轮收口时没等到落位）：挂回它自己回合的回答后面，不挂到新回合的回答下面
+      if (pendingDelivFiles?.length && mdEl && target === mdEl && pendingDelivTurn !== mdTurn) {
+        const i = mds.indexOf(mdEl);
+        target = i > 0 ? mds[i - 1] : null;
+      }
+      if (!target) { pendingDelivFiles = null; return; }
+      pendingDelivTarget = target;
+      if (!target.textContent.trim()) {
         if (Date.now() - t0 < 3000) turnEndTimer = setTimeout(step, 250);
         return;
       }
@@ -2681,6 +2700,7 @@ ${assetScripts}
     answeredApprovals.clear(); // 新任务不再受上一任务已答审批影响（同工具同理由的新审批须正常弹卡）
     pendingDelivFiles = null; // 切会话/新开：上个会话未落位的交付文件不带到新会话（0.10.51）
     pendingDelivTurn = -1;
+    pendingDelivTarget = null;
     turnNo = 0; // 回合计数按会话事件流各自从 0 起：新会话有没有 turn/start 要重新判定
     sawTurnStart = false;
     sessionStorage.removeItem("dshAiTask");
