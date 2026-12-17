@@ -4,3 +4,4 @@ node_modules/
 .verify-tmp/
 .trae/
 dist/
+tests/

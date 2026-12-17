@@ -173,6 +173,9 @@ export function mountPanel(init = {}) {
       .step.md img { max-width: 100%; border-radius: 6px; }
       .step img { max-width: 100%; border-radius: 6px; } /* 过程 md 步骤（0.9.47）：无 .md 类但同样内联图片，防溢出 */
       .img-fallback { margin: 4px 0; padding: 6px 10px; font-size: 12px; color: #999; background: #fafafa; border: 1px dashed #ddd; border-radius: 6px; word-break: break-all; }
+      .img-fallback a { color: #1a56db; text-decoration: underline; }
+      .step.md .ans-imgs { margin-top: 6px; }
+      .step.md .ans-imgs img { max-width: 100%; max-height: 420px; display: block; border-radius: 8px; border: 1px solid #e1e3e6; margin: 4px 0; }
       .sessbox {
         /* 吸顶靠右抽屉：几何与面板一致（top 8px、高度撑满视口上下各回 8px）；从右滑入、向右收回；宽度随面板同步（showSessions 里对齐） */
         position: fixed; top: 8px; right: 4px; height: calc(100vh - 16px); width: 380px; z-index: 30;
@@ -912,30 +915,32 @@ ${assetScripts}
     return el; // 0.9.49：回传元素供 native 渲染登记（surfaceOp replace 折叠按 journal seq 定位删除）
   }
   // native 用户消息气泡（0.9.48）：DSH 原生 user/message 事件渲染——正文走 addUserBubble，
-  // 结构化附件（attachmentId 引用，非磁盘路径）图形化为链接 chip：图片点开新窗口看原图、
-  // 文件点开经 /attachment 代理下载（img/a 标签带不了 Authorization，token 由 readCfg 点击时取）
-  // 附件引用 chip（0.10.2）：attachmentId 引用图形化为链接 chip——图片点开新窗口看原图、
-  // 文件点开经 /attachment 代理下载（img/a 标签带不了 Authorization，token 由 readCfg 点击时取）
+  // 结构化附件（attachmentId 引用，非磁盘路径）图形化为链接 chip：只出附件名不渲染缩略图（0.10.49
+  // 对齐 DSH，用户要求），悬停 title 显示完整附件名，点击经 /attachment 代理下载（dl=1 强制 attachment）；
+  // img/a 标签带不了 Authorization，token 由 readCfg 点击时取
   function attChipEl(att) {
     const chip = document.createElement("a");
     chip.className = "fchip";
     const label = String(att.name ?? (att.kind === "image" ? "图片" : "文件"));
-    chip.textContent = `${att.kind === "image" ? "🖼" : "📄"} ${label}`;
     chip.href = "javascript:void(0)";
+    chip.title = label; // 悬停看完整附件名
+    const isImg = att.kind === "image";
+    chip.textContent = `${isImg ? "🖼" : "📄"} ${label}`;
     chip.addEventListener("click", () => {
       readCfg().then((cfg) => {
         const q = new URLSearchParams({
           taskId: String(activeTaskId ?? ""),
-          k: att.kind,
+          k: isImg ? "image" : "file",
           u: String(att.attachmentId),
           b: String(att.bytes ?? 0),
           n: label,
         });
-        if (att.kind === "image") {
+        if (isImg) {
           q.set("m", String(att.mediaType ?? "image/png"));
           q.set("w", String(att.width ?? 0));
           q.set("h", String(att.height ?? 0));
         }
+        q.set("dl", "1"); // 下载模式（需 relay ≥0.10.49；旧 relay 忽略此参数降级为新窗口看图）
         q.set("token", String(cfg.apiKey ?? ""));
         window.open(
           `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/attachment?${q.toString()}`,
@@ -998,7 +1003,7 @@ ${assetScripts}
       const chip = document.createElement("a");
       chip.className = "fchip";
       const nm = document.createElement("span");
-      nm.textContent = `📄 ${label}`;
+      nm.textContent = `📄 ${label}`; // 0.10.54：icon 统一 file 图标，不再按扩展名区分
       chip.appendChild(nm);
       const ds = diffStat(f.diffs);
       if (ds) {
@@ -1008,8 +1013,8 @@ ${assetScripts}
         chip.appendChild(dEl);
       }
       const att = f.att;
-      const isImg = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(String(f.path ?? ""));
       if (att?.attachmentId) {
+        // 仅附件引用（无磁盘路径）：经 /attachment 代理下载
         chip.href = "javascript:void(0)";
         chip.addEventListener("click", () => {
           readCfg().then((cfg) => {
@@ -1027,28 +1032,18 @@ ${assetScripts}
             );
           });
         });
-      } else if (f.path && isImg) {
-        // 图片走 /file 代理新窗口预览；非图片文件代理端只放行图片（报「仅允许读取图片文件」），
-        // 故点击改为复制完整磁盘路径——与附件文件 chip、file:// 链接的既定交互一致
+      } else if (f.path) {
+        // 所有本地文件（含图片）一律点击下载（/file dl=1 下载模式，任意扩展强制 attachment）；
+        // 文件列表不做内联预览（0.10.43 用户要求撤掉缩略图），点击即下载原图/原文件
         chip.href = "javascript:void(0)";
         chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "");
         chip.addEventListener("click", () => {
           readCfg().then((cfg) =>
             window.open(
-              `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/file?taskId=${activeTaskId}&p=${encodeURIComponent(String(f.path))}&token=${encodeURIComponent(cfg.apiKey ?? "")}`,
+              `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/file?taskId=${activeTaskId}&p=${encodeURIComponent(String(f.path))}&dl=1&token=${encodeURIComponent(cfg.apiKey ?? "")}`,
               "_blank",
             ),
           );
-        });
-      } else if (f.path) {
-        chip.href = "javascript:void(0)";
-        chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "");
-        chip.addEventListener("click", (e) => {
-          e.preventDefault();
-          copyText(String(f.path)).then(() => {
-            chip.title = "已复制路径";
-            setTimeout(() => (chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "")), 1200);
-          });
         });
       } else {
         chip.querySelector(".diff")?.remove(); // 无落盘路径的兜底 chip：不带增删统计
@@ -1262,6 +1257,14 @@ ${assetScripts}
       console.log("[dsh-assistant] 渲染目标已离场（新会话清空？），跳过渲染");
       return;
     }
+    // 降级重绘后的图片管线补挂（0.10.56）：核心崩溃卸载会把 md 内联图连同 flush 时挂的
+    // .ans-imgs（纯文本路径补渲染的稳定 /file 副本）一起清掉，renderMdLegacy 只还原文字——
+    // 用户实测「图一闪而过后面就没了」。重绘后必须重跑 rewriteLocalImgs（本地图改写+错误兜底）
+    // 与 appendAnswerPathImages（重建 ans-imgs；内部按 basename 对账，与重绘出的 md 图不重复）
+    const reattachImgs = () => {
+      rewriteLocalImgs(div).catch(() => {});
+      appendAnswerPathImages(div, text);
+    };
     if (core) {
       try {
         core.renderDshMd(div, text, (specText) => buildGenuiFrame(specText));
@@ -1285,6 +1288,7 @@ ${assetScripts}
           });
           renderMdLegacy(div, text, "核心2s未产出");
           appendRenderNote(div, "已用兼容排版显示", true);
+          reattachImgs();
         } else {
           // 内容出现过又消失（React 迟到崩溃/卸载）：半秒后复查补绘
           await new Promise((r) => setTimeout(r, 500));
@@ -1295,6 +1299,7 @@ ${assetScripts}
             });
             renderMdLegacy(div, text, "内容事后丢失");
             appendRenderNote(div, "已重新排版显示", true);
+            reattachImgs();
           }
         }
         verifyVisible(div, "core");
@@ -1312,6 +1317,7 @@ ${assetScripts}
       text,
       core ? `核心渲染异常：${String(lastCoreErr?.message ?? lastCoreErr ?? "").slice(0, 80)}` : `核心不可用：${String(lastCoreErr?.message ?? lastCoreErr ?? "").slice(0, 80)}`,
     );
+    reattachImgs();
     await new Promise((r) => setTimeout(r, 200));
     if (div.isConnected && !div.textContent.trim()) {
       // marked 也产出为空：直接显示原文，内容绝不消失
@@ -1337,7 +1343,18 @@ ${assetScripts}
       if (!img.isConnected) return;
       const tip = document.createElement("div");
       tip.className = "img-fallback";
-      tip.textContent = `⚠ 图片加载失败：${img.getAttribute("alt") || src}`;
+      if (/^https?:/i.test(src)) {
+        // 外链图挂掉不给留一大块空白（0.10.44 用户反馈「渲染没了」即 127.0.0.1:8899 已关的
+        // DSH 临时预览图占住整屏空白）：折叠成蓝色链接 chip，点击新窗口打开原地址
+        const a = document.createElement("a");
+        a.href = src;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = `⚠ 图片加载失败，点击打开原地址`;
+        tip.appendChild(a);
+      } else {
+        tip.textContent = `⚠ 图片加载失败：${img.getAttribute("alt") || src}`;
+      }
       img.replaceWith(tip);
     };
     img.onerror = () => {
@@ -1356,6 +1373,45 @@ ${assetScripts}
       }
       showTip();
     };
+    // 双保险兜底（0.10.45/46）：①渲染管线是渲染后再异步挂钩子，挂钩前已 error 完成的图
+    // （complete&&naturalWidth===0）onerror 不再触发；②连接挂起的图（如已关闭的
+    // 127.0.0.1:8899 临时预览服务）complete 长期 false，onerror 迟迟不来——两者都会让
+    // 碎图长期占一大块空白（用户反馈「渲染没了」）。error 监听 + 25 秒定时检查，加载成功即撤。
+    // relay 代理图（/file /img /attachment）失败先自动重试一次再放弃（远程代理偶发 502，重试即活）
+    const giveUp = () => {
+      if (!img.isConnected) return;
+      const tip = document.createElement("div");
+      tip.className = "img-fallback";
+      if (/^https?:/i.test(src)) {
+        // 外链图挂掉不给留一大块空白：折叠成蓝色链接 chip，点击新窗口打开原地址
+        const a = document.createElement("a");
+        a.href = src;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = `⚠ 图片加载失败，点击打开原地址`;
+        tip.appendChild(a);
+      } else {
+        tip.textContent = `⚠ 图片加载失败：${img.getAttribute("alt") || src}`;
+      }
+      img.replaceWith(tip);
+    };
+    const failOnce = () => {
+      img.onerror = null;
+      if (!img.isConnected) return;
+      if (!img.dataset.retryTried && /\/(?:file|img|attachment)\?/.test(src)) {
+        img.dataset.retryTried = "1";
+        img.addEventListener("error", giveUp, { once: true });
+        img.src = src + (src.includes("?") ? "&" : "?") + "_r=" + Date.now(); // 代理瞬断重试
+        return;
+      }
+      giveUp();
+    };
+    img.addEventListener("error", failOnce, { once: true });
+    const t = setTimeout(() => {
+      if (img.isConnected && (!img.complete || img.naturalWidth === 0)) failOnce();
+    }, 25000);
+    img.addEventListener("load", () => clearTimeout(t), { once: true });
+    if (img.complete && img.naturalWidth === 0) failOnce();
   }
   // 渲染前 md 文本预处理：把本地图/本地链接 src 预改写为 relay 绝对地址。DSH 渲染核心只对 http(s)
   // 绝对地址输出 <img>/<a>，相对路径/无协议 src（含 relay 改写的 /img /file）只渲染成 alt 文字
@@ -1394,6 +1450,9 @@ ${assetScripts}
     const base = String(cfg.baseURL ?? "").replace(/\/+$/, "");
     for (const img of div.querySelectorAll("img")) {
       const src = img.getAttribute("src") ?? "";
+      // md 内联图统一 eager：渲染核心默认 lazy，图在视口外（回放后未滚动到）时永不发起加载
+      //（折叠条图片 0.9.47 踩过同一坑，最终回答区同样存在，0.10.50 统一改 eager）
+      if (img.loading === "lazy") img.loading = "eager";
       if (!src || /^(https?:|data:|blob:)/i.test(src)) {
         if (/^https?:/i.test(src) && !img.dataset.errHooked) {
           img.dataset.errHooked = "1";
@@ -1545,12 +1604,99 @@ ${assetScripts}
       .map((b) => b?.text ?? "")
       .join("")
       .trim();
+  // 回答纯文本里的本地图路径自动补渲染（0.10.47）：模型把生成图挂到 127.0.0.1:8899 这类
+  // DSH 临时预览服务的 URL 上发 markdown 图（服务时有时无 → 面板图渲染不出来），同时只用
+  // 纯文本提到落盘路径「文件：C:\...png (1680×1120, PNG...)」。把回答里的本地图路径扫出来，
+  // 经 /file 代理补渲染内联图——路径是稳定的，不依赖临时预览服务存活
+  // 「文件：」可选前缀；盘符前加 (?<![A-Za-z]) 防止从 http: 的 p: 处截获在线图 URL（实测
+  // `http://host/tos/a.webp` 会被捕成垃圾路径 `p://host/tos/a.webp` 而错发 /file 请求，0.10.50）
+  const ANSWER_IMG_PATH_RE = /(?:文件[:：]\s*)?(?<![A-Za-z])([A-Za-z]:[\\/][^\s,，;；)）\]]+\.(?:png|jpe?g|gif|webp|bmp|avif|svg))/gi;
+  // markdown 内联图（0.10.51，0.10.53 重排）：渲染核心对 md 图（http 外链、/img?u=、本地路径）一律
+  // 输出 alt 文字占位 span（探针实证，URL 丢失、永不产 img）。这里确定性兜底，扫描顺序：
+  //   ① 纯文本盘符路径优先收（走 /file 直读磁盘——DSH 临时预览服务时有时无，这条才是稳定源）
+  //   ② md 图后扫，按「资源 basename」对账：文本里已有同名盘符路径的 md 图直接跳过（一份图只出一张，
+  //      且落在稳定源上）；远程实测教训：`![缩略图](http://127.0.0.1:8899/x.png)` 预览服务死亡时
+  //      /img 代拉 404、浏览器直连服务机回环地址也必死，唯一稳定源就是同回答里的盘符路径（0.10.53）
+  const ANSWER_MD_IMG_RE = /!\[([^\]]*)\]\(\s*<?([^()\s]+?)>?\s*\)/g;
+  // md 图资源 basename：/img?u=、/file?p= 取参数原文，http(s) 取 pathname，盘符取末段（均解码）
+  const mdImgResBn = (u) => {
+    let raw = u;
+    const pm = /^[\\/](?:img|file)\?[^\s]*?(?:^|[&?])(?:u|p)=([^&\s]+)/i.exec(u);
+    if (pm) raw = pm[1];
+    else if (/^https?:\/\//i.test(u)) {
+      try {
+        raw = new URL(u).pathname;
+      } catch {
+        /* 保底用原文 */
+      }
+    }
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      /* 已是明文 */
+    }
+    return (raw.split(/[\\/]/).pop() ?? "").toLowerCase();
+  };
+  function appendAnswerPathImages(mdEl, text) {
+    if (!mdEl || !mdEl.isConnected) return;
+    const imgs = [...mdEl.querySelectorAll("img")];
+    const rendered = (s) =>
+      imgs.some((i) => `${i.getAttribute("src") || ""} ${i.getAttribute("alt") || ""}`.toLowerCase().includes(s));
+    const found = []; // { u, drive, idn, bn }：u=src 载体，drive=盘符路径，idn=去重身份，bn=资源 basename（供 alt 与对账）
+    const addImg = (u, drive, idn, bn) => {
+      if (found.some((q) => q.idn === idn || (bn && q.bn === bn))) return;
+      found.push({ u, drive, idn, bn });
+    };
+    // ① 纯文本盘符路径优先：稳定源先占位，md 图按 basename 对账让位
+    for (const m of String(text ?? "").matchAll(ANSWER_IMG_PATH_RE)) {
+      const p = m[1].replace(/\\\\/g, "\\"); // md 语法内的路径是 \\ 转义形态，与 md 图同口径还原（0.10.53）
+      const bn = p.split(/[\\/]/).pop().toLowerCase();
+      if (rendered(bn)) continue;
+      if (found.some((q) => q.idn === p.toLowerCase())) continue;
+      addImg(p, true, `txt:${p.toLowerCase()}`, bn); // idn 加前缀：不同盘符路径同 basename 不互吞
+    }
+    // ② md 图：与已收图按资源 basename 对账，同名跳过（0.10.53）
+    for (const m of String(text ?? "").matchAll(ANSWER_MD_IMG_RE)) {
+      const u = m[2];
+      if (/^https?:\/\/|^\/(?:img|file)\?/i.test(u)) {
+        // /img?u= 形态身份必须用完整 URL：路径段恒为 "img"，两条不同外链会互判重复
+        if (!rendered(u.toLowerCase())) addImg(u, false, u.toLowerCase(), mdImgResBn(u));
+      } else if (/^[A-Za-z]:[\\/]/.test(u)) {
+        const p = u.replace(/\\\\/g, "\\"); // markdown 转义还原：md 里写 D:\\gen\\x.png 实指 D:\gen\x.png
+        const bn = p.split(/[\\/]/).pop().toLowerCase();
+        if (!rendered(bn)) addImg(p, true, `md:${p.toLowerCase()}`, bn);
+      }
+    }
+    if (!found.length) return;
+    const wrap = document.createElement("div");
+    wrap.className = "ans-imgs";
+    for (const q of found) {
+      const img = document.createElement("img");
+      img.alt = q.bn || q.idn; // 资源 basename（0.10.53：/img?u= 形态不再显示垃圾 alt「img」）
+      // 不用 lazy：追加发生在回放滚动到底之后（readCfg 异步），图落在视口外时 lazy 永不发起加载，
+      // 25s 兜底定时还可能把它误判成挂起连接——E2E T5 实测踩坑（0.10.48）
+      readCfg().then((cfg) => {
+        const base = String(cfg.baseURL ?? "").replace(/\/+$/, "");
+        const tk = cfg.apiKey ? `&token=${encodeURIComponent(cfg.apiKey)}` : "";
+        const src = /^https?:\/\//i.test(q.u)
+          ? `${base}/img?u=${encodeURIComponent(q.u)}${tk}`
+          : /^\/(?:img|file)\?/i.test(q.u)
+            ? `${base}${q.u}${tk}`
+            : `${base}/file?taskId=${activeTaskId}&p=${encodeURIComponent(q.u)}${tk}`;
+        img.src = src;
+        hookImgFallback(img, src);
+      });
+      wrap.appendChild(img);
+    }
+    mdEl.appendChild(wrap);
+  }
   function flushEnvelopeAnswer(beforeUser) {
     const ansJs = envAnswerJs; // 回答与文件卡行共用同一 journal seq 登记
     let mdEl = null;
     if (envAnswer) {
       mdEl = addStep(envAnswer, false, true); // 回合交付：最后一条回答作为最终回复
       regJsEl(ansJs, mdEl);
+      appendAnswerPathImages(mdEl, envAnswer); // 纯文本提到的本地图路径补内联渲染（异步落，不影响 md 本体）
       envAnswer = null;
       envAnswerJs = null;
     }
@@ -1568,22 +1714,28 @@ ${assetScripts}
   // done 瞬间最终段可能还是空壳或尚未入列（远程实测操作条/文件行被插进回答中间、时间也取了挂条时刻），
   // 故等「内容非空 + 400ms 无新增平铺段」再落位，最长等 3s 兜底直接放
   let turnEndTimer = null;
+  // 最近一次显式交付的文件（0.10.57 定稿）：用户口径——文件列表只有一份，内容 = DSH 最后一个回答后面
+  // 那张文件卡（deliverables/presented 的最新一次）。历史回合的文件不出（不逐回合出卡、不累积、不合并），
+  // 新回合有交付就整体替换，并与 DSH 该回合文件卡逐项一致
+  let pendingDelivFiles = null;
   function finalizeTurnEnd(mdEl, files) {
     if (!mdEl && !files?.length) return; // 空收口（回放后首拍重复 done/兜底拍）：不打断在途落位（0.10.27 实测回放落位被此处 clearTimeout 误杀）
     clearTimeout(turnEndTimer);
-    if (!mdEl && !files?.length) return;
+    if (files?.length) pendingDelivFiles = files; // 整体替换：只保留最近一次 present 的文件
+    if (!mdEl && !pendingDelivFiles?.length) return;
     const t0 = Date.now();
     const placeNow = (target) => {
       stepsEl.querySelectorAll(".step.md > .act-bar").forEach((b) => b.remove()); // 操作条只留最后一段（旧条作废语义不变）
       attachActionBarTo(target);
-      if (files?.length) {
-        stepsEl.querySelector(":scope > .step.deliv")?.remove(); // 回合重收口（切会话回放/重复 done）旧文件行先撤
-        const row = addDelivRow(files);
-        if (row) target.after(row); // 文件行在回答段之后（用户要求：文件列表放对话后面）
+      if (pendingDelivFiles?.length) {
+        stepsEl.querySelectorAll(":scope > .step.deliv").forEach((r) => r.remove()); // 旧回合的文件行撤掉，全流只留最近一次交付
+        const row = addDelivRow(pendingDelivFiles);
+        if (row) target.after(row); // 文件行在最后一段回答之后
+        pendingDelivFiles = null;
       }
     };
     const step = () => {
-      if (mdEl && !mdEl.isConnected) return; // 会话已切换/元素离场，放弃本次落位
+      if (mdEl && !mdEl.isConnected) { pendingDelivFiles = null; return; } // 会话已切换/元素离场，放弃本次落位
       const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
       const target = mdEl && mds.includes(mdEl) ? mdEl : mds[mds.length - 1];
       if (!target || !target.textContent.trim()) {
@@ -1593,7 +1745,7 @@ ${assetScripts}
       turnEndTimer = setTimeout(() => {
         const mds2 = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
         if (mds2.length !== mds.length && Date.now() - t0 < 3000) return step(); // 又有新段入列，继续等稳定
-        if (!target.isConnected) return;
+        if (!target.isConnected) { pendingDelivFiles = null; return; }
         placeNow(target);
       }, 400);
     };
@@ -1720,18 +1872,9 @@ ${assetScripts}
         }
         toolCallRows.delete(cid);
       }
-      // 产出文件登记（0.10.24，0.10.27 收窄）：仅「已创建」的新文件计入本回合产物——用户明确不要
-      // 「已编辑」中间文件列表（远程实测：编辑过的配置/辅助脚本全被列出，产物被淹没）；
-      // 同路径创建后又编辑（latest-wins）：最新动作是编辑则移出产物列表
-      const rTool = String(toolCallNames.get(cid) ?? "");
-      if (!nd.error && nd.meta?.path && /^(write|edit|multi_edit|str_replace_editor|str_replace_based_edit_tool|notebook_edit|create_file|apply_patch)$/i.test(rTool)) {
-        const dPath = String(nd.meta.path);
-        if (/create/i.test(String(nd.meta.operation ?? ""))) {
-          turnDelivs.set(dPath, { path: dPath, diffs: nd.meta.diffs });
-        } else {
-          turnDelivs.delete(dPath);
-        }
-      }
+      // 产物口径（0.10.54 收窄）：文件列表只收「显式交付」（deliverables/presented，见下方分支）。
+      // write/edit 等 create/编辑登记全部移除——远程实测用户口径：构建脚本（make_pptx.py、make_slide.ps1
+      // 这类中间文件）即使本轮 create 也不算产物，DSH「已编辑 N 个文件」的对不起入列表，仅 present 的交付文件
       if (nd.error) {
         // 报错行带工具名 + 原因：优先取 content 首个 text 块（DSH 把完整原因写在 content，error 对象只有 name/code）
         const callId = nd.message?.toolCallId ?? nd.message?.source?.callId;
@@ -2488,6 +2631,7 @@ ${assetScripts}
     cancelRequested = false;
     chatMode = false;
     answeredApprovals.clear(); // 新任务不再受上一任务已答审批影响（同工具同理由的新审批须正常弹卡）
+    pendingDelivFiles = null; // 切会话/新开：上个会话未落位的交付文件不带到新会话（0.10.51）
     sessionStorage.removeItem("dshAiTask");
     setRunning(false);
     setDialogHook("off");
@@ -2732,7 +2876,7 @@ ${assetScripts}
     sessMergeInFlight = true;
     try {
       // 配置了工作区时服务端过滤下发（0.9.7 可选 ?ws=）：减包体/减跨区暴露；不带参数回全量（旧 relay 兼容，
-      // 服务端不认参数也照常全量，渲染层过滤兜底）。未配置工作区保持全量拉取（清空配置可见全部的口径不变）
+      // 服务端不认参数也照常全量）。全量仅进本地缓存，展示层始终按本机工作区过滤（0.10.48，空工作区=未分组组）
       const cfg = await readCfg();
       const ws = String(resolveWs(cfg) || "").trim();
       const d = await api(`/sessions-registry${ws ? `?ws=${encodeURIComponent(ws)}` : ""}`);
@@ -2781,9 +2925,10 @@ ${assetScripts}
     if (seq !== sessRenderSeq) return; // 期间又触发了新一轮渲染：本轮放弃
     sessListEl.replaceChildren();
     const ws = String(resolveWs(cfg) || "").trim();
-    // 工作空间隔离（0.9.4）：配置了工作区时只显示同工作区会话——登记簿是全量共享的，
-    // 不在渲染层过滤就会把他机/其他模块空间的会话全部列出来；未配置工作区保持全量可见（旧条目无 ws 标记仅在此可见）
-    const list = loadSessionList().filter((s) => !ws || (s.ws || "") === ws);
+    // 工作空间隔离（0.9.4，0.10.48 收紧）：始终按本机工作区过滤——配置了只显示同工作区；
+    // 未配置 = DSH 默认「未分组」组（ws 为空/无标记的旧条目都归这组），不再回全量（全量共享登记簿
+    // 会把其他工作空间的会话全部列出来，实测串场）。无字段旧条目 (s.ws||"") 归一为空组
+    const list = loadSessionList().filter((s) => (s.ws || "") === ws);
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "empty";

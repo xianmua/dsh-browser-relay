@@ -395,8 +395,12 @@ export function grammarLoadCount(): number {
  */
 function ensureGrammar(resolved: string): boolean {
   const load = LAZY_GRAMMARS.get(resolved)
-  // A boot grammar (already registered) has no lazy loader; it is always ready.
-  if (load === undefined) return true
+  // A boot grammar (already registered) has no lazy loader; it is always ready —
+  // unless the lazy table was compiled out (extension build): then a non-boot alias
+  // has no loader at all and must render plain instead of reaching the tokenizer.
+  if (load === undefined) {
+    return __DSHMD_LAZY_LANGS__ || highlighter().getLoadedLanguages().includes(resolved)
+  }
   if (highlighter().getLoadedLanguages().includes(resolved)) return true
   if (!requested.has(resolved)) {
     requested.add(resolved)
