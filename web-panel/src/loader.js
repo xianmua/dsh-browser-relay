@@ -92,8 +92,8 @@ export function mountPanel(init = {}) {
         /* 侧边栏式：吸顶靠右（四周回 4px 露出 4px 圆角），高度撑满视口；宽度可整条左缘拖拽记忆 */
         position: fixed; top: 8px; right: 4px; height: calc(100vh - 16px); width: 380px;
         border-radius: 4px;
-        /* 珍珠白：暖调柔和白底 + 极淡斜向光泽渐变（纯白消息卡/输入框在其上形成层次） */
-        background: linear-gradient(165deg, #fcfbf8 0%, #f7f4ee 55%, #f2efe7 100%);
+        /* 纯白底（0.10.12 按用户要求从珍珠白渐变改回白） */
+        background: #fff;
         border-left: 1px solid rgba(0,0,0,.08);
         box-shadow: -8px 0 24px rgba(0,0,0,.12); z-index: 2147483647;
         display: flex; flex-direction: column; font-size: 14px; color: #333; overflow: hidden;
@@ -155,8 +155,12 @@ export function mountPanel(init = {}) {
       .step.md { white-space: normal; word-break: break-word; line-height: 1.6; font-size: 13px; }
       .step.md p, .step.md ul, .step.md pre { margin: 4px 0; }
       .step.md ul { padding-left: 18px; }
-      .step.md h3, .step.md h4, .step.md h5 { margin: 6px 0 2px; }
-      .step.md h1, .step.md h2 { margin: 6px 0 2px; font-size: 14px; }
+      /* 标题层级对齐 DSH 原生观感：大字加粗递减，不再压平到正文大小（0.10.22，用户对比截图反馈「标题渲染不对」） */
+      .step.md h1, .step.md h2, .step.md h3, .step.md h4, .step.md h5 { margin: 10px 0 4px; font-weight: 700; line-height: 1.45; }
+      .step.md h1 { font-size: 17px; }
+      .step.md h2 { font-size: 16px; }
+      .step.md h3 { font-size: 15px; }
+      .step.md h4, .step.md h5 { font-size: 14px; }
       .step.md table { border-collapse: collapse; margin: 4px 0; }
       .step.md th, .step.md td { border: 1px solid #e5e5e5; padding: 3px 8px; font-size: 12px; text-align: left; }
       .step.md th { background: #fafafa; }
@@ -167,6 +171,7 @@ export function mountPanel(init = {}) {
       .render-note { margin-top: 4px; padding: 2px 6px; font-size: 11px; color: #8a6d3b; background: #fcf8e3; border: 1px solid #faebcc; border-radius: 4px; }
       .render-note-neutral { color: #999; background: transparent; border: 1px solid transparent; padding-left: 0; }
       .step.md img { max-width: 100%; border-radius: 6px; }
+      .step img { max-width: 100%; border-radius: 6px; } /* 过程 md 步骤（0.9.47）：无 .md 类但同样内联图片，防溢出 */
       .img-fallback { margin: 4px 0; padding: 6px 10px; font-size: 12px; color: #999; background: #fafafa; border: 1px dashed #ddd; border-radius: 6px; word-break: break-all; }
       .sessbox {
         /* 吸顶靠右抽屉：几何与面板一致（top 8px、高度撑满视口上下各回 8px）；从右滑入、向右收回；宽度随面板同步（showSessions 里对齐） */
@@ -224,20 +229,57 @@ export function mountPanel(init = {}) {
       .steps .step.me {
         background: #1a1a1a; color: #fff; border-bottom: none;
         border-radius: 12px 12px 4px 12px; padding: 6px 11px;
-        margin: 4px 0 4px auto; max-width: 85%; width: fit-content;
+        margin: 14px 0 4px auto; max-width: 85%; width: fit-content; /* 顶部 14px：续聊新气泡与上一回合回答拉开间距 */
       }
       /* 用户气泡内附件图形化：图片缩略图（点击看原图）+ 文件 chip，替代裸路径文本 */
       .step.me .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       .step.me .att-row img { max-width: 130px; max-height: 92px; border-radius: 6px; cursor: zoom-in; display: block; }
       .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); color: #9ecbff; cursor: pointer; text-decoration: none; }
       .step.me .att-row .fchip:hover { background: rgba(255,255,255,.22); }
+      /* 执行中已完成的工具行（0.10.28）：流内隐藏防「已完成」小字刷屏；折叠条收拢时移除该类恢复 */
+      .steps .step.done-hide { display: none; }
+      /* 回合产物文件行（回答下方常驻，0.10.27）：pill chip 对齐附件观感，替代裸蓝链接 */
+      .step.deliv .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+      .step.deliv .att-row .fchip { font-size: 12px; line-height: 18px; padding: 3px 10px; border-radius: 14px; background: #f1f3f4; border: 1px solid #e1e3e6; color: #202124; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; }
+      .step.deliv .att-row .fchip:hover { background: #e8eaed; }
+      .step.deliv .att-row .fchip .diff { color: #188038; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .me-time { text-align: right; color: #999; font-size: 11px; margin: 3px 6px 6px 0; }
+      /* 深度求索占位行（0.10.13）：提交后首个可见内容到达前，原生风格的灰蓝动态行，原地刷新用时 */
+      .steps .step.live { color: #7d8aa5; border-bottom: none; padding: 6px 8px; font-size: 12px; }
+      .me-copy { border: 0; background: none; padding: 0 0 0 4px; margin: 0; color: inherit; font-size: 0; cursor: pointer; vertical-align: -1px; line-height: 1; }
+      .me-copy:hover { color: #555; }
       .step.err {
-        color: #c5221f; background: #fdf0ef; border-radius: 6px;
-        padding: 4px 8px; margin: 2px 0; border-bottom: none;
+        color: #c5221f; padding: 4px 8px; margin: 2px 0; border-bottom: none;
       }
       .step.warn {
         color: #b45309; background: #fdf6ec; border-radius: 6px;
         padding: 4px 8px; margin: 2px 0; border-bottom: none;
+      }
+      /* 原生事件渲染（0.9.49）：llm/retry 灰色提示行 / 命令横幅 / todo 清单卡 / 压缩折叠标记 */
+      .step.notice {
+        color: #999; font-size: 12px; border-bottom: none;
+        padding: 2px 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .step.notice::before { content: "◦ "; color: #ccc; }
+      .step.cmd-line {
+        color: #555; font-size: 12px; background: #f6f8fa; border-left: 3px solid #d0d7de;
+        padding: 4px 8px; margin: 2px 0; border-radius: 4px; border-bottom: none;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .step.cmd-line.err-line { border-left-color: #c5221f; color: #c5221f; }
+      .step.todo-card {
+        background: #f8f9fb; border: 1px solid #e8eaee; border-radius: 8px;
+        padding: 8px 12px; margin: 4px 0; border-bottom: 1px solid #e8eaee; white-space: normal;
+      }
+      .todo-card .todo-title { font-size: 12px; font-weight: 600; color: #444; margin-bottom: 4px; }
+      .todo-card .todo-item { font-size: 12px; line-height: 1.8; word-break: break-all; }
+      .todo-card .todo-item.completed { color: #999; text-decoration: line-through; }
+      .todo-card .todo-item.in_progress { color: #1a73e8; font-weight: 500; }
+      .todo-card .todo-item.pending { color: #666; }
+      .step.compacted {
+        color: #bbb; font-size: 11px; text-align: center; border-bottom: none;
+        padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
       /* 执行中唯一可见的过程动态行：灰色单行，每步原地刷新内容 */
       .step.live-proc {
@@ -253,13 +295,28 @@ export function mountPanel(init = {}) {
         overflow: hidden; text-overflow: ellipsis;
       }
       details.think summary::-webkit-details-marker { display: none; }
-      details.think summary::before { content: "▸ "; color: #bbb; }
-      details.think[open] summary::before { content: "▾ "; color: #bbb; }
+      /* 展开指示符：chevron 旋转（收起朝右、展开转 90° 朝下）——原 ▸/▾ 两字形小尺寸下肉眼难辨（0.10.15） */
+      details.think summary::before { content: "❯"; display: inline-block; color: #a5adba; font-size: 10px; margin: 0 6px 0 2px; transform: rotate(0deg); transition: transform .15s; }
+      details.think[open] summary::before { transform: rotate(90deg); }
       details.think .think-body {
         color: #aaa; font-size: 12px; padding: 0 0 4px 10px;
         max-height: 180px; overflow-y: auto;
       }
-      details.proc-box { border-bottom: 1px solid #f0f0f0; padding: 2px 8px 4px; margin: 4px 0; background: #f7f8fa; border-radius: 8px; }
+      /* 原生风格工具合并行：summary「🔍 已搜索代码，执行了命令，…」，展开看每次调用明细 */
+      details.tstep { padding: 2px 0; border-bottom: 1px solid #f7f7f7; }
+      details.tstep summary {
+        cursor: pointer; color: #999; font-size: 12px; line-height: 1.9;
+        list-style: none; user-select: none; white-space: nowrap;
+        overflow: hidden; text-overflow: ellipsis;
+      }
+      details.tstep summary::-webkit-details-marker { display: none; }
+      details.tstep summary::before { content: "❯"; display: inline-block; color: #a5adba; font-size: 10px; margin: 0 6px 0 2px; transform: rotate(0deg); transition: transform .15s; }
+      details.tstep[open] summary::before { transform: rotate(90deg); }
+      details.tstep .tstep-line {
+        color: #999; font-size: 12px; line-height: 1.8; padding-left: 10px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      details.proc-box { border-bottom: 1px solid #f0f0f0; padding: 2px 8px 4px; margin: 4px 0; border-radius: 8px; } /* 无灰底（0.10.26 用户反馈：展开时全程内容坐在灰底上，DSH 原生折叠条是白底） */
       details.proc-box .proc-body { padding: 0 0 4px 8px; }
       details.proc-box .proc-body .step { background: transparent; }
       details.proc-box summary {
@@ -268,8 +325,8 @@ export function mountPanel(init = {}) {
         overflow: hidden; text-overflow: ellipsis;
       }
       details.proc-box summary::-webkit-details-marker { display: none; }
-      details.proc-box summary::before { content: "▸ "; color: #bbb; }
-      details.proc-box[open] summary::before { content: "▾ "; color: #bbb; }
+      details.proc-box summary::before { content: "❯"; display: inline-block; color: #a5adba; font-size: 10px; margin: 0 6px 0 2px; transform: rotate(0deg); transition: transform .15s; }
+      details.proc-box[open] summary::before { transform: rotate(90deg); }
       .divider { text-align: center; color: #bbb; font-size: 12px; padding: 6px 0 2px; }
       .input-row { padding: 12px 14px 14px; background: #fafafa; border-top: 1px solid #f0f0f0; }
       /* 输入壳：一圈边框包住多行文本 + 底部操作行（对齐 Trae/DSH 输入样式） */
@@ -445,6 +502,19 @@ export function mountPanel(init = {}) {
 
   const $ = (sel) => shadow.querySelector(sel);
   const panel = $(".panel");
+  // 折叠行命令式开关（0.10.13）：宿主页在 document 级 preventDefault 的 click 会吞掉 summary 的原生切换
+  // （GitLab 等重前端页面可触发），面板内所有 details 一律手动翻转 open，不再依赖浏览器默认行为
+  panel.addEventListener(
+    "click",
+    (e) => {
+      const det = e.target instanceof Element && e.target.closest("summary")?.parentElement;
+      if (det instanceof HTMLDetailsElement) {
+        e.preventDefault();
+        det.open = !det.open;
+      }
+    },
+    true
+  );
   const statusEl = $(".status-line");
   const stepsEl = $(".steps");
   const qboxEl = $(".qbox");
@@ -632,12 +702,16 @@ export function mountPanel(init = {}) {
     statusEl.textContent =
       text.length > 160 ? `${text.slice(0, 160)}…（完整内容见步骤列表）` : text;
   }
+  let isRunning = false; // 运行态镜像（0.10.28）：执行中的 user/message 回显与 DSH 注入不得触发收场（见 flushEnvelopeAnswer）
   function setRunning(running) {
+    isRunning = running;
     runBtn.hidden = running;
     stopBtn.hidden = !running;
     // 输入框执行中保持可用：输入后 Enter 进入待发送队列，回合结束自动补发
   }
-  let curThink = null; // 连续思考行的折叠组（DSH 风格：收起一行摘要，点开看片段）
+  let lastLocalSubmitAt = 0; // 本地最近一次提交时刻：刚提交（≤2s）的回显气泡不触发收场——新任务路径「已创建会话」行先于气泡落地，回显收场会把它折成「已完成，用时 1 秒（1 步）」幽灵条插在新气泡下、回合明明在跑（0.10.19 实测）；这些行留给回合终态一起折（用时/步数才真实）。回放回声无本地提交时刻，不受影响
+  let curThink = null; // 最近一个思考块（0.10.26 起每段思考独立成块，此变量仅用于折叠登记回传）
+  // （合并行状态已删 0.10.19）
   // 思考块与过程行统一实时显示在消息流（0.9.43，应用户要求按时间序一列混排，废除思考的离线归档管线），
   // 终态由 collapseProcess 统一收进「执行过程」折叠条（默认收起）
   let turnMdEl = null; // 本回合最近的平铺 md（仅用于 act-bar 管理：复制/用时条只留最后一段下方）
@@ -664,9 +738,15 @@ export function mountPanel(init = {}) {
       )
       .join("");
   }
+  // DOMPurify 默认 URI 白名单不含 file:，DSH 报告答案里的本地文件链接
+  // （[📎🌐 xxx.xlsx](file:///C:/Users/...)）href 会被剥掉变成不可点的死文本
+  // （0.10.22 用户对比截图反馈「链接没渲染」）→ 在默认正则基础上放行 file: 协议
+  const ALLOWED_URI_REGEXP =
+    /^(?:(?:(?:f|ht)tps?:|file:|mailto:|tel:|callto:|sms:|cid:|xmpp:|matrix:)|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
   function renderMd(src) {
     return DOMPurify.sanitize(marked.parse(autolinkBareUrls(String(src)), { breaks: true, gfm: true }), {
       ADD_ATTR: ["target"],
+      ALLOWED_URI_REGEXP,
     });
   }
   // ---------- GenUI（```dsh-ui 围栏，@changfenhuang/dsh-genui 插件）----------
@@ -729,6 +809,39 @@ ${assetScripts}
     f.style.height = "200px";
     return f;
   }
+  // 复制到剪贴板：clipboard API 优先；内网 http 页面非安全上下文不可用，退回 execCommand（弃用警告
+  // 可忽略——它是唯一能覆盖非安全上下文的同步回退，两处复制按钮共用）
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+  }
+
+  // file:// 链接点击 = 复制完整磁盘路径（0.10.22）：浏览器禁止 http 页面跳转本地文件，
+  // href 修好后点击也只是静默无反应 → 按附件 chip 的既定交互改为复制路径（file:///C:/a/b.xlsx → C:\a\b.xlsx）
+  stepsEl.addEventListener("click", async (e) => {
+    const a = e.target?.closest?.('a[href^="file:"]');
+    if (!a) return;
+    e.preventDefault();
+    let p = a.getAttribute("href") ?? "";
+    try {
+      p = decodeURI(p);
+    } catch {
+      /* 含非法转义序列时保留原样 */
+    }
+    await copyText(p.replace(/^file:\/\/\/([A-Za-z]:)\//, "$1\\").replaceAll("/", "\\"));
+    const old = a.title;
+    a.title = "已复制路径";
+    setTimeout(() => (a.title = old), 1200);
+  });
+
   function addUserBubble(text) {
     // 用户输入：右侧深色气泡（轻量混排，其余事件仍是日志行）；附件路径块不原样回显，图形化为缩略图/文件 chip
     curThink = null;
@@ -772,45 +885,342 @@ ${assetScripts}
       el.appendChild(row);
     }
     stepsEl.appendChild(el);
+    const meTime = document.createElement("div"); // 气泡下开始时间（DSH 同款）
+    meTime.className = "me-time";
+    meTime.textContent = new Date().toTimeString().slice(0, 5);
+    const meCopy = document.createElement("button"); // 时间右侧复制 icon（DSH 同款）：点击复制本条用户消息
+    meCopy.className = "me-copy";
+    meCopy.title = "复制";
+    meCopy.setAttribute("aria-label", "复制");
+    meCopy.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  // 复制到剪贴板：clipboard API 优先（copyText 内含 http 页 execCommand 回退）
+  meCopy.addEventListener("click", async () => {
+    await copyText(text);
+    meCopy.title = "已复制";
+    setTimeout(() => (meCopy.title = "复制"), 1200);
+  });
+    meTime.appendChild(meCopy);
+    stepsEl.appendChild(meTime);
+    if (liveLine) stepsEl.appendChild(liveLine); // 回显气泡压位：提交时先挂出的占位行（append 在上一回合答案后）挪到本气泡下方——占位行只属于本回合，永远待在气泡下面
     stepsEl.scrollTop = stepsEl.scrollHeight;
     // 上一回合残局收场（可见过程行折进折叠条、思考归档重置、平铺 md 追踪重置）：
-    // 必须在本回合气泡入列之后执行——折叠条按 0.7.59 约定紧跟当前气泡落位；
-    // 先收场会把「已创建会话」等气泡前步骤折成游离折叠条插到气泡上方（时序颠倒）
-    collapseProcess();
+    // 折叠条锚点取「行前最近气泡」（collapseProcess 内），落位只属行所属回合，
+    // 与本气泡入列先后无关；此处顺序仅影响收条时机
+    if (Date.now() - lastLocalSubmitAt > 2000) collapseProcess(); // 上一回合残局收场（仅回放/非刚提交场景，见 lastLocalSubmitAt 注释）
     turnMdEl = null; // 新回合重置上一回合的平铺 md 追踪（其结果保持平铺）
+    return el; // 0.9.49：回传元素供 native 渲染登记（surfaceOp replace 折叠按 journal seq 定位删除）
+  }
+  // native 用户消息气泡（0.9.48）：DSH 原生 user/message 事件渲染——正文走 addUserBubble，
+  // 结构化附件（attachmentId 引用，非磁盘路径）图形化为链接 chip：图片点开新窗口看原图、
+  // 文件点开经 /attachment 代理下载（img/a 标签带不了 Authorization，token 由 readCfg 点击时取）
+  // 附件引用 chip（0.10.2）：attachmentId 引用图形化为链接 chip——图片点开新窗口看原图、
+  // 文件点开经 /attachment 代理下载（img/a 标签带不了 Authorization，token 由 readCfg 点击时取）
+  function attChipEl(att) {
+    const chip = document.createElement("a");
+    chip.className = "fchip";
+    const label = String(att.name ?? (att.kind === "image" ? "图片" : "文件"));
+    chip.textContent = `${att.kind === "image" ? "🖼" : "📄"} ${label}`;
+    chip.href = "javascript:void(0)";
+    chip.addEventListener("click", () => {
+      readCfg().then((cfg) => {
+        const q = new URLSearchParams({
+          taskId: String(activeTaskId ?? ""),
+          k: att.kind,
+          u: String(att.attachmentId),
+          b: String(att.bytes ?? 0),
+          n: label,
+        });
+        if (att.kind === "image") {
+          q.set("m", String(att.mediaType ?? "image/png"));
+          q.set("w", String(att.width ?? 0));
+          q.set("h", String(att.height ?? 0));
+        }
+        q.set("token", String(cfg.apiKey ?? ""));
+        window.open(
+          `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/attachment?${q.toString()}`,
+          "_blank",
+        );
+      });
+    });
+    return chip;
+  }
+  function addUserBubbleNative(data) {
+    const msg = data?.message ?? data ?? {};
+    const blocks = Array.isArray(msg.content) ? msg.content : [];
+    const text = blocks
+      .filter((b) => b?.type === "text")
+      .map((b) => String(b.text ?? ""))
+      .join("")
+      .trim();
+    const atts = blocks
+      .filter((b) => b?.attachment?.attachmentId)
+      .map((b) => ({ kind: b.type === "file" ? "file" : "image", ...b.attachment }));
+    addUserBubble(text || (atts.length ? "（附件）" : ""));
+    const bubble = [...stepsEl.children].reverse().find((el) => el.classList.contains("me"));
+    if (!atts.length) return bubble; // 0.9.49：无附件也回传气泡元素（折叠登记用）
+    if (!bubble) return null;
+    const row = document.createElement("div");
+    row.className = "att-row";
+    for (const att of atts) row.appendChild(attChipEl(att));
+    bubble.appendChild(row);
+  }
+  // 回合尾产物文件卡行（0.10.24，0.10.27 收窄）：仅「已创建」新文件 + present 显式交付（不要「已编辑」
+  // 中间文件），由 finalizeTurnEnd 等内容稳定后插在最终回答段之后（用户要求：文件列表放对话后面）。
+  // 带磁盘 path 的走 /file 代理新窗口打开；仅附件引用的走 /attachment 下载
+  function diffStat(diffs) {
+    // meta.diffs 无官方形状文档（实测 create 时为 []）：兼容数字字段与 "+66 -0" 字符串两种形态，取不到就空
+    if (!Array.isArray(diffs) || !diffs.length) return "";
+    let add = 0;
+    let del = 0;
+    let any = false;
+    for (const x of diffs) {
+      const m = typeof x === "string" ? x.match(/\+(\d+)\s*\D*-(\d+)/) : null;
+      const a = m ? +m[1] : (x?.additions ?? x?.added ?? x?.insertions);
+      const r = m ? +m[2] : (x?.deletions ?? x?.removed ?? x?.minusLines);
+      if (Number.isFinite(a) || Number.isFinite(r)) {
+        any = true;
+        add += Number(a) || 0;
+        del += Number(r) || 0;
+      }
+    }
+    return any ? ` +${add} -${del}` : "";
+  }
+  function addDelivRow(files) {
+    if (!Array.isArray(files) || !files.length) return null;
+    const div = document.createElement("div");
+    div.className = "step deliv"; // deliv：collapseProcess 白名单外，常驻回答下方不折叠
+    const row = document.createElement("div");
+    row.className = "att-row";
+    for (const f of files) {
+      if (!f) continue;
+      const label = String(f.name ?? f.path ?? "文件").split(/[\\/]/).pop() || "文件";
+      const chip = document.createElement("a");
+      chip.className = "fchip";
+      const nm = document.createElement("span");
+      nm.textContent = `📄 ${label}`;
+      chip.appendChild(nm);
+      const ds = diffStat(f.diffs);
+      if (ds) {
+        const dEl = document.createElement("span");
+        dEl.className = "diff";
+        dEl.textContent = ds;
+        chip.appendChild(dEl);
+      }
+      const att = f.att;
+      const isImg = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(String(f.path ?? ""));
+      if (att?.attachmentId) {
+        chip.href = "javascript:void(0)";
+        chip.addEventListener("click", () => {
+          readCfg().then((cfg) => {
+            const q = new URLSearchParams({
+              taskId: String(activeTaskId ?? ""),
+              k: "file",
+              u: String(att.attachmentId),
+              b: String(att.bytes ?? 0),
+              n: label,
+              token: String(cfg.apiKey ?? ""),
+            });
+            window.open(
+              `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/attachment?${q.toString()}`,
+              "_blank",
+            );
+          });
+        });
+      } else if (f.path && isImg) {
+        // 图片走 /file 代理新窗口预览；非图片文件代理端只放行图片（报「仅允许读取图片文件」），
+        // 故点击改为复制完整磁盘路径——与附件文件 chip、file:// 链接的既定交互一致
+        chip.href = "javascript:void(0)";
+        chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "");
+        chip.addEventListener("click", () => {
+          readCfg().then((cfg) =>
+            window.open(
+              `${String(cfg.baseURL ?? "").replace(/\/+$/, "")}/file?taskId=${activeTaskId}&p=${encodeURIComponent(String(f.path))}&token=${encodeURIComponent(cfg.apiKey ?? "")}`,
+              "_blank",
+            ),
+          );
+        });
+      } else if (f.path) {
+        chip.href = "javascript:void(0)";
+        chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "");
+        chip.addEventListener("click", (e) => {
+          e.preventDefault();
+          copyText(String(f.path)).then(() => {
+            chip.title = "已复制路径";
+            setTimeout(() => (chip.title = String(f.path) + (f.desc ? `\n${f.desc}` : "")), 1200);
+          });
+        });
+      } else {
+        chip.querySelector(".diff")?.remove(); // 无落盘路径的兜底 chip：不带增删统计
+      }
+      row.appendChild(chip);
+    }
+    div.appendChild(row);
+    return div; // 由 finalizeTurnEnd 落位（插最终回答段之后），不直接入流
+  }
+  // ---------- 原生事件渲染辅助（0.9.49，P1）----------
+  // jsEls：DSH journal seq（信封 js 字段）→ 已渲染元素。surfaceOp replace 折叠的映射基础——
+  // journal seq 空间与 relay 本地 seq 不同，折叠区间 [startSeq,endSeq] 是 journal seq
+  let jsEls = [];
+  let lastTodoEl = null; // todo/write latest-wins：新卡直接替换旧卡
+  const cmdEls = new Map(); // commandId → 横幅行（run 建、done 原地更新）
+  function regJsEl(js, el) {
+    if (typeof js !== "number" || !el) return;
+    if (jsEls.length > 500) jsEls = jsEls.filter((r) => r.el.isConnected); // 防长会话无限增长
+    jsEls.push({ js, el });
+  }
+  // 压缩折叠（0.9.49）：compaction 摘要落在紧随其后的 user/message 的 surfaceOp:{op:'replace',startSeq,endSeq}
+  // 上——删除区间内已渲染元素并插「历史已压缩」标记；不实现此折叠压缩后历史会重复
+  function applySurfaceOp(ev) {
+    const op = ev.surfaceOp;
+    if (!op || op === "append" || op?.op !== "replace") return;
+    const inRange = jsEls.filter((r) => r.js >= op.startSeq && r.js <= op.endSeq && r.el.isConnected);
+    if (!inRange.length) return;
+    const marker = document.createElement("div");
+    marker.className = "step compacted";
+    marker.textContent = "— 此前历史已压缩 —";
+    inRange[0].el.before(marker);
+    for (const r of inRange) r.el.remove();
+    jsEls = jsEls.filter((r) => !(r.js >= op.startSeq && r.js <= op.endSeq));
+  }
+  // 会话切换/新会话清空消息流时同步重置登记态（jsEls 里的旧元素已离场，残留只会白占内存）
+  function resetNativeRenderState() {
+    jsEls = [];
+    lastTodoEl = null;
+    cmdEls.clear();
+  }
+  // todo/write 清单卡（latest-wins）：整列表快照直接换新卡，完成数进标题
+  function addTodoCard(todos) {
+    if (!Array.isArray(todos) || !todos.length) return null;
+    if (lastTodoEl?.isConnected) lastTodoEl.remove();
+    const div = document.createElement("div");
+    div.className = "step todo-card";
+    const title = document.createElement("div");
+    title.className = "todo-title";
+    title.textContent = `待办清单（${todos.filter((t) => t?.status === "completed").length}/${todos.length}）`;
+    div.appendChild(title);
+    for (const t of todos) {
+      const row = document.createElement("div");
+      row.className = `todo-item ${t?.status === "completed" || t?.status === "in_progress" ? t.status : "pending"}`;
+      row.textContent = `${t?.status === "completed" ? "✓" : t?.status === "in_progress" ? "▸" : "○"} ${String(t?.content ?? "")}`;
+      div.appendChild(row);
+    }
+    stepsEl.appendChild(div);
+    stepsEl.scrollTop = stepsEl.scrollHeight;
+    lastTodoEl = div;
+    return div;
+  }
+  // 命令横幅行：command/run 建行，command/done 原地更新结果（按 commandId 配对，与 tool/call↔result 同构）
+  function addCmdLine(type, nd) {
+    const id = String(nd?.commandId ?? "");
+    if (!id) return null;
+    let el = cmdEls.get(id);
+    if (type === "command/run") {
+      if (el?.isConnected) return el; // 重复 run 忽略
+      el = document.createElement("div");
+      el.className = "step cmd-line";
+      el.textContent = `⌘ /${String(nd.name ?? "")}${nd.args ? ` ${String(nd.args)}` : ""}`;
+      stepsEl.appendChild(el);
+      cmdEls.set(id, el);
+      stepsEl.scrollTop = stepsEl.scrollHeight;
+      return el;
+    }
+    if (!el?.isConnected) return null;
+    const text = String(nd.text ?? "").replace(/\s+/g, " ").trim();
+    el.textContent = `${el.textContent}${text ? ` — ${nd.kind === "error" ? "失败" : "完成"}：${text}` : nd.kind === "error" ? " — 失败" : " — 完成"}`;
+    el.classList.toggle("err-line", nd.kind === "error");
+    return el;
+  }
+  // 灰色系统提示行（llm/retry 等运维事件）：低调单行，不进回合交付
+  function addSysLine(text) {
+    const div = document.createElement("div");
+    div.className = "step notice";
+    div.textContent = text;
+    stepsEl.appendChild(div);
+    parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
+    stepsEl.scrollTop = stepsEl.scrollHeight;
+    return div;
+  }
+  // 过程行内联图片识别（0.9.47）：工具输出的 ![alt](<本地图>) 与 DSH [说明]<本地图.扩展名> 标记。
+  // 图片随过程行以纯文本打印是「DSH web 有图、面板只有 raw 文本」差评的直接来源
+  const STEP_IMG_MD_RE = /!\[[^\]]*\]\(\s*<?[^()\s]+>?[^()]*\)/;
+  const STEP_IMG_DSH_RE = /\[[^\]]*\]<[^<>]+\.(?:png|jpe?g|gif|webp|bmp|avif|svg)>/i;
+  function extractStepImages(text) {
+    // 无图片特征原样返回 null（纯文本路径零开销）；[说明]<图片路径> 改写为标准 md 图片，
+    // 仅认图片扩展名防误伤普通 <url> 引用；![alt](<path>) 本就是合法 md 不需要改写
+    if (!STEP_IMG_MD_RE.test(text) && !STEP_IMG_DSH_RE.test(text)) return null;
+    return text.replace(/\[([^\]]*)\]<([^<>]+\.(?:png|jpe?g|gif|webp|bmp|avif|svg))>/gi, (_m, d, p) => `![${d || "图"}](${p})`);
+  }
+  // 深度求索占位行（0.10.13）：续聊提交成功但首个可见事件未到时显示，原地刷新用时；
+  // 任何可见渲染（addStep）或回合收尾（collapseProcess）到达即让位——思考/工具/回答/报错全走 addStep，单一钩子覆盖
+  let liveLine = null;
+  let liveT0 = 0;
+  function ensureLiveLine() {
+    killLiveLine();
+    liveT0 = Date.now();
+    liveLine = document.createElement("div");
+    liveLine.className = "step live";
+    stepsEl.appendChild(liveLine);
+    stepsEl.scrollTop = stepsEl.scrollHeight;
+    tickLiveLine();
+    liveLine._timer = setInterval(tickLiveLine, 1000);
+  }
+  function tickLiveLine() {
+    if (liveLine) {
+      const s = Math.max(1, Math.round((Date.now() - liveT0) / 1000));
+      liveLine.textContent = `🤿 深度求索中，用时 ${s < 60 ? `${s} 秒` : `${Math.floor(s / 60)}分${s % 60}秒`} …`;
+    }
+  }
+  function killLiveLine() {
+    if (!liveLine) return;
+    clearInterval(liveLine._timer);
+    liveLine.remove();
+    liveLine = null;
+  }
+  // 求索占位行全程不灭（0.10.28 用户反馈：执行中任何时刻都要有「活着」的动态行，防长工具静默期
+  // ——如 browser_* 120s 超时重试——被误读为页面卡死）。新内容入流后把占位行挪回流末尾续跳，回合终态才清除
+  function parkLiveLine() {
+    if (!liveLine) return;
+    stepsEl.appendChild(liveLine);
+    stepsEl.scrollTop = stepsEl.scrollHeight;
   }
   function addStep(text, isError = false, md = false) {
     if (!isError && /^(思考：|模型推理中…)/.test(text)) {
-      if (!curThink) {
-        const det = document.createElement("details");
-        det.className = "think";
-        const sum = document.createElement("summary");
-        sum.textContent = "思考";
-        const body = document.createElement("div");
-        body.className = "think-body";
-        det.append(sum, body);
-        stepsEl.appendChild(det); // 思考块实时入流（0.9.43）：与执行行按到达顺序混排，执行中即可展开看
-        curThink = det;
-      }
+      // 每段思考独立成块（0.10.26 用户反馈：不要全攒进同一块里滚雪球，要一段一段独立往下排）
+      const det = document.createElement("details");
+      det.className = "think";
+      det.open = true; // 思考默认展开（0.10.17）：实时可读；回合结束折进折叠条后随折叠条收起，无叠卷影响
+      const sum = document.createElement("summary");
+      sum.textContent = "思考";
+      const body = document.createElement("div");
+      body.className = "think-body";
       const line = document.createElement("div");
       line.textContent = text;
-      curThink.querySelector(".think-body").appendChild(line);
+      body.appendChild(line);
+      det.append(sum, body);
+      stepsEl.appendChild(det); // 思考块实时入流（0.9.43）：与执行行按到达顺序混排，执行中即可展开看
+      parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
       stepsEl.scrollTop = stepsEl.scrollHeight;
-      return;
+      curThink = det;
+      return curThink; // 回传块元素供折叠登记（0.9.49）
     }
     curThink = null;
     const div = document.createElement("div");
-    div.className = isError === "warn" ? "step warn" : isError ? "step err" : md ? "step md" : "step";
+    const procMd = md === "proc"; // 过程 md（0.9.47）：走渲染管线显示图片，但保持过程行折叠语义、不占回合交付位
+    div.className = isError === "warn" ? "step warn" : isError ? "step err" : md && !procMd ? "step md" : "step";
     stepsEl.appendChild(div); // 过程行执行中实时逐条可见（0.9.41），终态由 collapseProcess 收进折叠条
+    parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
     if (md) {
       // md 回复一旦平铺就永久保持平铺（0.8.14 回退 0.7.73 的中间结果归档：
       // 复合信息场景——先文字回答、中间跑工具/思考、再续内容——旧答案被误折进
       // 「执行过程」折叠条，用户明确要求答案不折叠；折叠条只装过程行
-      if (turnMdEl?.isConnected) {
-        turnMdEl.nextElementSibling?.classList.contains("act-bar") &&
-          turnMdEl.nextElementSibling.remove(); // 旧 md 的复制/用时条作废（用时是整回合口径，条只留最后一段下方）
+      if (!procMd) {
+        if (turnMdEl?.isConnected) {
+          turnMdEl.nextElementSibling?.classList.contains("act-bar") &&
+            turnMdEl.nextElementSibling.remove(); // 旧 md 的复制/用时条作废（用时是整回合口径，条只留最后一段下方）
+        }
+        turnMdEl = div;
       }
-      turnMdEl = div;
       // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
       prewriteMdImages(text)
         .catch(() => text)
@@ -823,8 +1233,24 @@ ${assetScripts}
             })
             .finally(() => rewriteLocalImgs(div).catch(() => {})),
         );
-    } else div.textContent = text;
+    } else {
+        // 过程行内联图片（0.9.47）：含图片标记的过程行走 md 管线渲染真实图片（可折叠），
+        // 不再打印 raw markdown；「回复：」是 DSH 流式 echo（残缺片段），保持文本——
+        // 完整图片由被顶掉的中间 answer 落过程步骤兜底（见 pollLoop 回合交付缓冲）
+        const withImgs = /^回复：/.test(text) ? null : extractStepImages(text);
+        if (withImgs != null) {
+          prewriteMdImages(withImgs)
+            .catch(() => withImgs)
+            .then((t) =>
+              renderMdCore(div, t).catch(() => {
+                if (div.isConnected && !div.textContent.trim()) renderMdLegacy(div, t, "渲染流程异常");
+              }),
+            )
+            .finally(() => rewriteLocalImgs(div).catch(() => {}));
+        } else div.textContent = text;
+      }
     stepsEl.scrollTop = stepsEl.scrollHeight;
+    return div; // 0.9.49：回传元素供 native 渲染登记
   }
 
   // DSH 渲染核心渲染一步骤（异步等待 core 就绪；div 先入列保证步骤顺序）。
@@ -931,12 +1357,12 @@ ${assetScripts}
       showTip();
     };
   }
-  // 渲染前 md 文本预处理：把本地图 src 预改写为 relay 绝对地址。DSH 渲染核心只对 http(s)
-  // 绝对地址输出 <img>，相对路径/无协议 src（含 relay 改写的 /img /file）只渲染成 alt 文字
-  // 占位 span——必须在渲染前补全协议，否则面板里图片「根本不展示」。跳过代码段；http(s)
-  // 保持原样；改写后的绝对地址会让渲染后 rewriteLocalImgs 的补 token/兜底逻辑自然跳过改写分支
+  // 渲染前 md 文本预处理：把本地图/本地链接 src 预改写为 relay 绝对地址。DSH 渲染核心只对 http(s)
+  // 绝对地址输出 <img>/<a>，相对路径/无协议 src（含 relay 改写的 /img /file）只渲染成 alt 文字
+  // 占位 span——必须在渲染前补全协议，否则面板里图片「根本不展示」、产物链接变纯文本（0.10.11 链接同修）。
+  // 跳过代码段；http(s) 保持原样；改写后的绝对地址会让渲染后 rewriteLocalImgs 的补 token/兜底逻辑自然跳过改写分支
   async function prewriteMdImages(text) {
-    if (!/!\[[^\]]*\]\([^()]+\)/.test(String(text))) return text;
+    if (!/!?\[[^\]]*\]\([^()]+\)/.test(String(text))) return text;
     const cfg = await readCfg();
     const base = String(cfg.baseURL ?? "").replace(/\/+$/, "");
     const token = cfg.apiKey ? `&token=${encodeURIComponent(cfg.apiKey)}` : "";
@@ -951,8 +1377,12 @@ ${assetScripts}
       .map((seg, i) =>
         i % 2
           ? seg
-          : seg.replace(/(!\[[^\]]*\]\()([^()\s]+)(\))/g, (m, pre, src, post) => {
-              const a = abs(src);
+          : seg.replace(/(!?\[[^\]]*\]\()<?([^()\s]+?)>?(\))/g, (m, pre, src, post) => {
+              // 图片 ![…](…) 与链接 […](…) 一遍处理；量词必须惰性（0.10.10 修）——
+              // 贪婪 [^()\s]+ 会把右尖括号吃进 src 且 <? 先吃左尖括号，尾部 > 被编码进 p 参数，
+              // 服务端按原路径找不到文件。本地文档链接 → /file 下载（端点按扩展名白名单放行）
+              const clean = src.replace(/^</, "").replace(/>$/, "");
+              const a = abs(clean);
               return a ? pre + a + post : m;
             }),
       )
@@ -983,6 +1413,13 @@ ${assetScripts}
       img.src = `${base}/file?taskId=${activeTaskId}&p=${encodeURIComponent(src)}${cfg.apiKey ? `&token=${encodeURIComponent(cfg.apiKey)}` : ""}`;
       hookImgFallback(img, src);
     }
+    // 改写产物链接统一新窗口打开（0.10.11）：面板是独立文档，当前页跳转会整个替换掉面板
+    for (const a of div.querySelectorAll("a[href]")) {
+      if (/\/file\?|\/attachment\?/.test(a.getAttribute("href") ?? "")) {
+        a.target = "_blank";
+        a.rel = "noopener";
+      }
+    }
   }
   // 内容已提交进 DOM 但视觉高度为 0（样式层不可见，控制台无任何报错）：直接在面板上标注并吐诊断，
   // 避免这种「内容在但看不见」的情况只能靠用户肉眼看空白排查
@@ -1012,59 +1449,369 @@ ${assetScripts}
     appendRenderNote(div, "内容已渲染但不可见（高度 0），请把控制台 [dsh-assistant] 诊断发我");
   }
 
+  // 回合耗时 = 回合首尾 journal 事件 time 差（0.10.13 改：不再用本地时钟 Date.now()−提交时刻，
+  // 刷新/切会话回放也能算对）；无时间数据返回空串，折叠条显示「已完成（N 步）」
+  const toMs = (t) => (typeof t === "number" ? t : Date.parse(t) || 0);
+  function fmtElapsed() {
+    if (!(turnFirstTs > 0 && turnLastTs >= turnFirstTs)) return "";
+    const s = (turnLastTs - turnFirstTs) / 1000;
+    return s < 60 ? `${Math.max(1, Math.round(s))} 秒` : `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒`;
+  }
+
   // 回合结束后把过程步骤与思考块收进折叠条，最终回复独立可见（0.9.39 恢复并按用户要求 done 时默认收起；
   // 0.9.36 曾改平铺）。0.9.41 起过程行、0.9.43 起思考块均执行中实时可见，此处按 DOM 原顺序（时间序）扫拢收条。
   // 已有折叠条则归并，保持整回合只有一个大折叠
   function collapseProcess() {
+    // 注意：此处不清 live 占位行——user/message 回显也会走 collapseProcess（收上一回合），会误杀新回合占位行；
+    // 占位行由 addStep（任何可见渲染）与回合终态 done 分支负责清除
     const items = [...stepsEl.children].filter(
       (el) =>
         (el.classList.contains("step") &&
           !el.classList.contains("md") &&
           !el.classList.contains("me") &&
-          !el.classList.contains("err")) ||
-        el.classList.contains("think"),
+          !el.classList.contains("live") &&
+          !el.classList.contains("deliv")) || // 占位行不是过程行：user/message 回显紧跟提交到达，此处把它扫进折叠条会秒杀「深度求索中」（0.10.15 实测）；deliv 文件卡行常驻回答下方不折叠（0.10.24）
+        el.classList.contains("think") ||
+        el.classList.contains("tstep"),
     );
     if (!items.length) return;
-    const lastMe = [...stepsEl.querySelectorAll(".step.me")].pop();
+    // 折叠条锚点 = 第一行过程行之前最近的用户气泡（这些行所属回合的起点）。
+    // 不能取全局最后一条气泡：新回合气泡已入列时（上一回合快答、追问紧随其后），
+    // addUserBubble 落气泡后才收场，旧回合的折叠条会错插到新消息下面（0.10.14 实测）
+    let anchor = items[0].previousElementSibling;
+    while (anchor && !(anchor.classList.contains("step") && anchor.classList.contains("me")))
+      anchor = anchor.previousElementSibling;
+    if (!anchor) anchor = [...stepsEl.querySelectorAll(".step.me")].pop() ?? null; // 兜底：行前无气泡（游离系统行）走原插入头部逻辑
+    // 气泡下可能挂着开始时间行：折叠条查找/落位都要越过它
+    const meTime = anchor?.nextElementSibling?.classList.contains("me-time") ? anchor.nextElementSibling : null;
+    const afterMe = meTime ?? anchor;
     // 本轮自己的折叠条（紧跟本轮用户气泡）存在则归并，否则新建——保证每回合各一条折叠条，多轮回放/续聊时序都不乱
-    let det = lastMe?.nextElementSibling;
+    let det = afterMe?.nextElementSibling;
     det = det?.classList.contains("proc-box") ? det : null;
     if (det) {
       // 已有折叠条（结果落地时建过）：归并后到的收尾行，计数同步刷新
       const body = det.querySelector(".proc-body");
       for (const el of items) body.appendChild(el);
-      det.querySelector("summary").textContent = `执行过程（${body.children.length} 步）`;
+      body.querySelectorAll(".done-hide").forEach((el) => el.classList.remove("done-hide")); // 执行中隐藏的已完成工具行在折叠条内恢复可见
+      det.querySelector("summary").textContent = det.dataset.dur
+        ? `已完成，用时 ${det.dataset.dur}（${body.children.length} 步）`
+        : `已完成（${body.children.length} 步）`;
+      retriggerProcImgs(body);
       return;
     }
     det = document.createElement("details");
     det.className = "proc-box"; // 不设 open：done 时折叠面板默认关闭，过程行不与答案混排（0.9.39）
+    const durTxt = fmtElapsed(); // 回合耗时上折叠条摘要（DSH「已完成，用时 X」样式）
+    if (durTxt) det.dataset.dur = durTxt; // 归并路径复用，避免两处计时漂移
     const sum = document.createElement("summary");
-    sum.textContent = `执行过程（${items.length} 步）`;
+    sum.textContent = durTxt ? `已完成，用时 ${durTxt}（${items.length} 步）` : `已完成（${items.length} 步）`;
     const body = document.createElement("div");
     body.className = "proc-body";
     det.append(sum, body);
-    lastMe ? lastMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
+    det.addEventListener("toggle", () => retriggerProcImgs(body)); // 展开折叠条时补载未完成的图
+    afterMe ? afterMe.after(det) : stepsEl.insertBefore(det, stepsEl.firstChild);
     for (const el of items) body.appendChild(el);
+    body.querySelectorAll(".done-hide").forEach((el) => el.classList.remove("done-hide")); // 执行中隐藏的已完成工具行在折叠条内恢复可见
+    retriggerProcImgs(body);
+    // md 渲染管线（prewriteMdImages）异步插 img，可能晚于本次收条——延迟补一次重触发
+    setTimeout(() => retriggerProcImgs(body), 800);
   }
 
-  // 回放事件流（0.9.40 口径，taskGone 重挂/会话切换共用）：过程/通知行进归档；answer 事件不直接渲染、
-  // 只留最后一条作为回合交付，随回合边界（下一条用户事件或流尾）落地；过程折叠条每回合各一条、默认收起
-  function replayEvents(events) {
-    let pending = null;
-    const flush = () => {
-      if (!pending) return;
-      addStep(pending, false, true); // 回合交付：最后一条 answer 作为最终回复
-      collapseProcess(); // 本回合过程收条（置于回答上方，默认关闭）
-      pending = null;
-    };
-    for (const ev of events ?? []) {
-      if (ev.user) {
-        flush(); // 上一回合交付先落地，再开新回合气泡
-        addUserBubble(ev.text);
-      } else if (ev.md) pending = ev.text;
-      else addStep(ev.text, false, false);
+  // 折叠归档会移动步骤 DOM，可能打断 <img> 进行中的加载且中断后不重发；且 md 渲染的图默认
+  // loading=lazy，收进收起态折叠条后视口判定永不满足、图片一直不加载（0.9.47）——改为 eager 并重触发
+  function retriggerProcImgs(body) {
+    for (const im of body.querySelectorAll("img")) {
+      if (!im.complete && im.loading !== "eager") {
+        im.loading = "eager";
+        const s = im.src;
+        im.src = "";
+        im.src = s;
+      }
     }
-    flush();
+  }
+
+  // 同构信封渲染（0.10.0 单轨）：pollLoop 与 replayEvents 共用同一分发——
+  // task.events 就是 DSH SSE 同构信封数组，回放与增量消费走完全相同的渲染路径
+  let envAnswer = null; // 回合交付缓冲（0.9.40 语义沿袭）：执行中不渲染，回合边界只交付最后一条
+  let envAnswerJs = null; // 缓冲回答所属事件的 journal seq：交付落地时登记，压缩折叠可定位
+  const toolCallNames = new Map(); // callId → 工具名（tool/call 登记，tool/result 报错行标注归属工具）
+  const toolCallRows = new Map(); // callId → 调用行元素（tool/call 创建，tool/result 原地改状态）
+  // 本回合产物文件（0.10.24 登记，0.10.27 收窄为「已创建」+ present 显式交付）：用户明确不要「已编辑」
+  // 中间文件列表，仅产物；回答落地时（flushEnvelopeAnswer）由 finalizeTurnEnd 插在最终回答段之后
+  const turnDelivs = new Map();
+  const textOfBlocks = (content) =>
+    (Array.isArray(content) ? content : [])
+      .filter((b) => b?.type === "text")
+      .map((b) => b?.text ?? "")
+      .join("")
+      .trim();
+  function flushEnvelopeAnswer(beforeUser) {
+    const ansJs = envAnswerJs; // 回答与文件卡行共用同一 journal seq 登记
+    let mdEl = null;
+    if (envAnswer) {
+      mdEl = addStep(envAnswer, false, true); // 回合交付：最后一条回答作为最终回复
+      regJsEl(ansJs, mdEl);
+      envAnswer = null;
+      envAnswerJs = null;
+    }
+    const files = turnDelivs.size ? [...turnDelivs.values()] : null;
+    turnDelivs.clear();
+    // 执行中不收场（0.10.28）：回合进行中到达的 user/message 只可能是本回合回显或 DSH 注入（系统提示词/
+    // background job 通知），此前无条件 collapseProcess 会把当前回合刚落的过程行折成「已完成（1 步）」幽灵条
+    // 插在气泡上方（实测每次新任务必现）。已结束回合在 done 终态已收过；回放时 isRunning=false 照旧逐回合收
+    if (beforeUser && !isRunning) collapseProcess();
+    // 文件行与操作条统一延迟稳定落位（0.10.27）：渲染核心异步产出，立即挂会插在晚到的最终回答段之前
+    finalizeTurnEnd(mdEl, files);
+    return { mdEl, files };
+  }
+  // 回合尾收尾落位：操作条挂到最后一条平铺回答段、文件卡行插其后。渲染核心（React+动态加载）异步产出，
+  // done 瞬间最终段可能还是空壳或尚未入列（远程实测操作条/文件行被插进回答中间、时间也取了挂条时刻），
+  // 故等「内容非空 + 400ms 无新增平铺段」再落位，最长等 3s 兜底直接放
+  let turnEndTimer = null;
+  function finalizeTurnEnd(mdEl, files) {
+    if (!mdEl && !files?.length) return; // 空收口（回放后首拍重复 done/兜底拍）：不打断在途落位（0.10.27 实测回放落位被此处 clearTimeout 误杀）
+    clearTimeout(turnEndTimer);
+    if (!mdEl && !files?.length) return;
+    const t0 = Date.now();
+    const placeNow = (target) => {
+      stepsEl.querySelectorAll(".step.md > .act-bar").forEach((b) => b.remove()); // 操作条只留最后一段（旧条作废语义不变）
+      attachActionBarTo(target);
+      if (files?.length) {
+        stepsEl.querySelector(":scope > .step.deliv")?.remove(); // 回合重收口（切会话回放/重复 done）旧文件行先撤
+        const row = addDelivRow(files);
+        if (row) target.after(row); // 文件行在回答段之后（用户要求：文件列表放对话后面）
+      }
+    };
+    const step = () => {
+      if (mdEl && !mdEl.isConnected) return; // 会话已切换/元素离场，放弃本次落位
+      const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
+      const target = mdEl && mds.includes(mdEl) ? mdEl : mds[mds.length - 1];
+      if (!target || !target.textContent.trim()) {
+        if (Date.now() - t0 < 3000) turnEndTimer = setTimeout(step, 250);
+        return;
+      }
+      turnEndTimer = setTimeout(() => {
+        const mds2 = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
+        if (mds2.length !== mds.length && Date.now() - t0 < 3000) return step(); // 又有新段入列，继续等稳定
+        if (!target.isConnected) return;
+        placeNow(target);
+      }, 400);
+    };
+    step();
+  }
+  function renderEnvelope(ev) {
+    const nd = ev.data ?? {};
+    const ts = toMs(ev.time);
+    // 回合末事件时间（user/message 是新回合起点，不能并入上一回合末——否则无 done 收尾、折叠发生在
+    // 下一条 user/message 的回合会把「等待下一条消息」的间隔算进用时）
+    if (ev.type !== "user/message" && ts > turnLastTs) turnLastTs = ts;
+    if (ev.type === "user/message") {
+      flushEnvelopeAnswer(true); // 上一回合交付先落地（collapseProcess 用旧首末时间算耗时），再开新回合气泡
+      turnFirstTs = turnLastTs = ts; // 新回合起点
+      turnAnsTs = 0; // 新回合：回答完成时刻清零（防止串上一回合）
+      // DSH 会往对话注入 user 角色的合成消息（后台作业通知「background job pwsh-xxx finished…」等，喂给 LLM 用），
+      // DSH 原生对话页不显示它们；面板也不能画成用户气泡——合成消息一律降级为灰色系统行，信息不丢、观感对齐 DSH。
+      // 0.10.22 教训：0.10.21 用「白名单 kind=user/panel-task」判定真人，漏了续聊回显 panel-chat、提问卡回复
+      // question-reply、审批卡回复 approval-reply（relay pushUserMsg 共 4 种 panel 系 kind）→ 续聊回显全被降级
+      // 成灰行、用户气泡消失，折叠条锚点跟着错位把后续行全吞进旧条。改为按 role 判定的黑名单：仅 role=user 的
+      // user/message 画气泡（relay 4 种回显与 DSH journal 真人消息 role 都是 user），其余一律降级灰行
+      // role 必须 === "user" 才画气泡：缺 role 的合成注入（journal 落盘的压缩 checkpoint，data 只有 content）
+      // 同样降级。两个特例仍按合成处理（DSH 原生对话页都不显示）：
+      // ① background job 前缀 —— DSH 后台作业通知（role=user 的 user 角色合成消息）；
+      // ② checkpoint 固定文案前缀 —— /compact 压缩摘要，live 轮询信封 data={content,source,role:"user",id}
+      //    （role=user 在顶层，与真人无异），journal 落盘却剥成 data={content}，只能靠固定文案识别（实测抓包）
+      // ③ 审批策略变更回执 —— 用户在输入区切换审批模式时 DSH 注入的合成消息（role=user），纯 UI 状态回执
+      //    非对话内容，DSH 原生对话页也不显示（0.10.29 用户反馈：黑底气泡突兀，整条不渲染）
+      const srcRole = nd?.message?.role ?? nd?.role;
+      const firstText = (Array.isArray(nd?.message?.content) ? nd.message.content : Array.isArray(nd?.content) ? nd.content : []).find((b) => b?.type === "text")?.text ?? "";
+      const synthetic =
+        String(srcRole ?? "") !== "user" ||
+        /^background job /i.test(firstText.trim()) ||
+        /^This is an automatically generated checkpoint condensing\b/i.test(firstText.trim()) ||
+        /^The user changed the approval policy\b/i.test(firstText.trim());
+      if (synthetic) {
+        const t = firstText.trim();
+        // 审批策略变更回执整条不渲染（连灰行都不要，用户明确「不要行不行」）
+        if (t && !/^The user changed the approval policy\b/i.test(t)) regJsEl(ev.js, addSysLine(t.slice(0, 4000)));
+      } else {
+        regJsEl(ev.js, addUserBubbleNative(nd));
+      }
+      applySurfaceOp(ev); // 压缩 replace 标记常与摘要 user/message 同信封：渲染后立即折叠被替换区间
+    } else if (ev.type === "assistant/message") {
+      if (ts > turnAnsTs) turnAnsTs = ts;
+      // content 块按序消费：reasoning 块进思考折叠块，text 块走回合交付缓冲
+      const blocks = Array.isArray(nd.message?.content) ? nd.message.content : [];
+      for (const b of blocks) {
+        if (/reason|think/i.test(String(b?.type ?? ""))) {
+          const rt = String(b?.text ?? b?.reasoning ?? "").trim().replace(/^思考[：:]\s*/, "");
+          // 原生风格：思考块收成可展开的「思考」行（与 DSH web 折叠条内一致）
+          if (rt) regJsEl(ev.js, addStep(`思考：${rt.slice(0, 2000)}`));
+        } else if (b?.type === "text") {
+          const t = String(b?.text ?? "").trim();
+          if (!t) continue;
+          if (envAnswer && STEP_IMG_MD_RE.test(envAnswer)) addStep(envAnswer, false, "proc");
+          envAnswer = t;
+          envAnswerJs = ev.js;
+        }
+      }
+    } else if (ev.type === "system/message") {
+      // relay 合成通知行（已创建会话/停止/失败等）：灰色低调行，DSH journal 的 system/message 同款渲染
+      const t = textOfBlocks(nd.message?.content ?? nd.content);
+      if (t) regJsEl(ev.js, addSysLine(t));
+    } else if (ev.type === "tool/call") {
+      let a = "";
+      try {
+        a = JSON.stringify(JSON.parse(nd.arguments ?? "{}"));
+      } catch {
+        a = String(nd.arguments ?? "");
+      }
+      toolCallNames.set(nd.callId, String(nd.name ?? "?")); // 登记 callId→工具名（result 报错行标注用）
+      // 原生 DSH 风格（0.10.12）：工具行收敛为图标+短语，不展示原始参数（照 DSH web 折叠条样式）；
+      // 原始调用信息留在 title 供悬停排查
+      const tname = String(nd.name ?? "?");
+      const isSearch = /^(glob|grep|find|search|ls|dir|list)$/i.test(tname);
+      const isCmd = /^(pwsh|bash|sh|zsh|shell|cmd|powershell|terminal|execute_command|run_command)$/i.test(tname);
+      const isRead = /^(read|read_file|readfile|office_read|view|cat|open|analyze)$/i.test(tname);
+      const phrase = isSearch ? "已搜索代码" : isCmd ? "执行了命令" : isRead ? "已完成分析" : "已调用工具";
+      const iconOf = (p) => (p === "已搜索代码" ? "🔍" : p === "执行了命令" ? "⚙" : p === "已完成分析" ? "⊘" : "✨");
+      // 一调用一行（0.10.19，对齐 DSH 轨迹逐条时序）：每个 tool/call 独立一行「⚙ 运行命令 · 描述 · 运行中」，
+      // tool/result 回来原地改状态（运行中→已完成）。0.10.12 曾把相邻调用合并进单条可展开折叠行，
+      // 观感是藏在滚动盒子里，弃用。原始参数留在 title 供悬停排查
+      let desc = "";
+      try {
+        const pargs = JSON.parse(a);
+        desc = String(pargs?.description ?? pargs?.cmd ?? pargs?.command ?? "").split("\n")[0].slice(0, 120);
+      } catch {}
+      const row = document.createElement("div");
+      row.className = "step"; // 平铺过程行（同灰调），回合结束随 collapseProcess 折进折叠条
+      row.textContent = `${iconOf(phrase)} ${isCmd ? "运行命令" : tname}${desc ? " · " + desc : ""}`;
+      row.title = `执行：${tname}${a && a !== "{}" ? ` ${a.slice(0, 800)}` : ""}`;
+      const st = document.createElement("span");
+      st.className = "tstat";
+      st.textContent = " · 运行中";
+      row.appendChild(st);
+      toolCallRows.set(String(nd.callId ?? ""), { row, st }); // result 按 callId 原地更新状态
+      stepsEl.appendChild(row);
+      parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
+      regJsEl(ev.js, row);
+    } else if (ev.type === "tool/result") {
+      // 呼应的调用行原地改状态（运行中 → 已完成）；callId 对不上的孤儿行由「运行中」字样自证，无害
+      const cid = String(nd.callId ?? nd.message?.toolCallId ?? nd.message?.source?.callId ?? "");
+      const call = toolCallRows.get(cid);
+      if (call) {
+        // 已完成的工具行执行中直接隐藏（0.10.28 用户反馈：过程里「xxx · 已完成」小字不要刷屏）；
+        // 回合结束 collapseProcess 收进折叠条时恢复显示（折叠条默认收起，展开可见全量过程）
+        if (nd.error) call.st.textContent = " · 出错";
+        else {
+          call.st.textContent = " · 已完成"; // 折叠条展开时状态字必须正确（执行中该行被 done-hide 隐藏）
+          call.row.classList.add("done-hide");
+        }
+        toolCallRows.delete(cid);
+      }
+      // 产出文件登记（0.10.24，0.10.27 收窄）：仅「已创建」的新文件计入本回合产物——用户明确不要
+      // 「已编辑」中间文件列表（远程实测：编辑过的配置/辅助脚本全被列出，产物被淹没）；
+      // 同路径创建后又编辑（latest-wins）：最新动作是编辑则移出产物列表
+      const rTool = String(toolCallNames.get(cid) ?? "");
+      if (!nd.error && nd.meta?.path && /^(write|edit|multi_edit|str_replace_editor|str_replace_based_edit_tool|notebook_edit|create_file|apply_patch)$/i.test(rTool)) {
+        const dPath = String(nd.meta.path);
+        if (/create/i.test(String(nd.meta.operation ?? ""))) {
+          turnDelivs.set(dPath, { path: dPath, diffs: nd.meta.diffs });
+        } else {
+          turnDelivs.delete(dPath);
+        }
+      }
+      if (nd.error) {
+        // 报错行带工具名 + 原因：优先取 content 首个 text 块（DSH 把完整原因写在 content，error 对象只有 name/code）
+        const callId = nd.message?.toolCallId ?? nd.message?.source?.callId;
+        const tool = toolCallNames.get(String(callId ?? ""));
+        const errBlocks = Array.isArray(nd.message?.content) ? nd.message.content : [];
+        const firstText = errBlocks.find((b) => b?.type === "text")?.text ?? "";
+        const et =
+          typeof nd.error === "string"
+            ? nd.error
+            : String(
+                firstText.trim() ||
+                  nd.error?.message ||
+                  nd.error?.code ||
+                  nd.error?.name ||
+                  JSON.stringify(nd.error),
+              ).replace(/^Error:\s*/i, "");
+        regJsEl(ev.js, addStep(`工具出错${tool ? `（${tool}）` : ""}：${et.split("\n")[0].slice(0, 240)}`, true));
+      } else if (typeof nd.message === "string") {
+        // relay 合成结果（字符串）：走 proc md 管线
+        const msg = nd.message.trim();
+        if (msg) regJsEl(ev.js, addStep(msg.slice(0, 4000), false, "proc"));
+      } else if (nd.message && typeof nd.message === "object") {
+        // DSH journal 同构结果（0.10.2 修：此前只认字符串，对象整条静默丢弃——文本与缩略图全不渲染）：
+        // text 块走 proc md 管线，image/file 附件块渲染为链接 chip（缩略图点开新窗口看原图）；
+        // chip 按相邻 text 块命名（如 office_render 的 "Page N: ..." → chip 标「Page N」），无名时序号兜底
+        const blocks = Array.isArray(nd.message.content) ? nd.message.content : [];
+        let lastPage = "";
+        let imgIdx = 0;
+        const atts = [];
+        for (const b of blocks) {
+          if (b?.attachment?.attachmentId) {
+            imgIdx += 1;
+            const m = lastPage.match(/Page\s*\d+/i);
+            atts.push({
+              kind: b.type === "file" ? "file" : "image",
+              ...b.attachment,
+              name: b.attachment.name || (m ? m[0] : `图片${imgIdx}`),
+            });
+          } else if (b?.type === "text" && String(b.text ?? "").trim()) {
+            lastPage = String(b.text);
+          }
+        }
+        if (atts.length) {
+          // 原生风格（0.10.12）：结果行不展示纯文本（"No files found" 等），只渲染附件 chip（缩略图等）；
+          // text 仍参与 chip 命名（上方 lastPage 逻辑）
+          const el = addStep("", false, "proc");
+          const row = document.createElement("div");
+          row.className = "att-row";
+          for (const att of atts) row.appendChild(attChipEl(att));
+          el.appendChild(row);
+          regJsEl(ev.js, el);
+        }
+      }
+    } else if (ev.type === "deliverables/presented") {
+      // present 显式交付与 write/edit 产出同路缓冲（0.10.24）：回合尾与产出文件合并渲染一张文件卡行，
+      // 时序对齐 DSH 原生「回答下方文件卡」；立即渲染会被 collapseProcess 折进折叠条看不到
+      for (const f of Array.isArray(nd.files) ? nd.files : []) {
+        if (!f) continue;
+        const p = String(f.path ?? "");
+        if (!p) continue;
+        turnDelivs.set(p, { path: p, op: "", name: f.name, desc: f.description, att: f.attachment ?? null });
+      }
+    } else if (ev.type === "todo/write") {
+      // 清单卡 latest-wins：新卡直接覆盖旧卡（与官方 todo toolview 同语义）
+      regJsEl(ev.js, addTodoCard(nd.todos));
+    } else if (ev.type === "command/run" || ev.type === "command/done") {
+      regJsEl(ev.js, addCmdLine(ev.type, nd));
+    } else if (ev.type === "llm/retry") {
+      const fail =
+        typeof nd.failure === "string"
+          ? nd.failure
+          : String(nd.failure?.message ?? nd.failure?.code ?? JSON.stringify(nd.failure ?? ""));
+      regJsEl(
+        ev.js,
+        addSysLine(
+          `模型请求重试（第 ${nd.retry ?? "?"}${nd.maxRetries ? `/${nd.maxRetries}` : ""} 次，${nd.delayMs ?? 0}ms 后）：${fail.slice(0, 160)}`,
+        ),
+      );
+    } else if (ev.type === "llm/retry-started") {
+      regJsEl(ev.js, addSysLine(`重试请求已发出（第 ${nd.retry ?? "?"} 次）`));
+    }
+    // session/title / image/offload / plan/mode：元数据不渲染；
+    // approval/*：审批卡走快照通道（task.approval），信封仅留档防未来双卡；
+    // turn/start|end、step/start|end：状态文案/回合耗时由快照 statusText 与面板本地计时驱动，不重复渲染
+    else if (ev.surfaceOp) applySurfaceOp(ev); // 非 surface 消息携带 replace（罕见）也照常折叠
+  }
+
+  // 回放事件流（0.10.0 单轨口径，taskGone 重挂/会话切换共用）：与增量消费同一条 renderEnvelope 路径，
+  // 回答交付、过程折叠条、压缩 replace 折叠语义与 live 完全一致
+  function replayEvents(events) {
+    for (const ev of events ?? []) renderEnvelope(ev);
+    flushEnvelopeAnswer(false);
     collapseProcess(); // 收尾兜底：最后一轮可能没有回答结尾
   }
 
@@ -1126,12 +1873,6 @@ ${assetScripts}
   }
 
   // ---------- 回合回复操作条：复制 + 用量与时间（对齐 DSH web UI）----------
-  function fmtTok(n) {
-    n = Math.round(Number(n) || 0);
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
-    if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
-    return String(n);
-  }
   function flashTip(tip, text) {
     tip.textContent = text;
     tip.hidden = false;
@@ -1139,19 +1880,10 @@ ${assetScripts}
       tip.hidden = true;
     }, 2000);
   }
-  // 挂到最后一条 md 回复下方；已有操作条不重复挂（面板刷新重放事件时也只挂一次）
-  function attachActionBar(taskId, usage, retries = 15) {
-    // 仅挂平铺区最后一条 md（排除已归档进折叠条的中间结果，防止复制条挂进/挂到折叠条附近）
-    const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
-    const target = mds[mds.length - 1];
-    if (!target) return;
-    // 渲染核心是异步产出的（React 调度 + 动态加载，后台标签页最长 2s+）：md 刚入列还是空壳，
-    // 此刻挂条会插成第一个子节点，被随后追加的内容顶到回答上方（刷新回放整批快照必现）。
-    // 等内容落地再挂，顺带保证复制按钮取到的是正文而非空串
-    if (!target.textContent.trim()) {
-      if (retries > 0) setTimeout(() => attachActionBar(taskId, usage, retries - 1), 200);
-      return;
-    }
+  // 操作条挂到指定回答段下方（由 finalizeTurnEnd 等内容稳定后调用，不再自带重试）；
+  // 已有操作条不重复挂（面板刷新重放事件时也只挂一次）
+  function attachActionBarTo(target) {
+    if (!target?.isConnected) return;
     if (target.querySelector(".act-bar")) return;
     const text = target.textContent; // 挂条前取纯文本供复制
     const bar = document.createElement("div");
@@ -1165,34 +1897,17 @@ ${assetScripts}
     copyBtn.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
     copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // 内网 http 页面非安全上下文 clipboard 不可用，退回 execCommand
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
-      }
+      await copyText(text);
       flashTip(tip, "已复制");
     });
-    const usageEl = document.createElement("span");
-    usageEl.className = "meta";
-    const total =
-      Number(usage?.total) || (Number(usage?.input) || 0) + (Number(usage?.output) || 0);
-    usageEl.textContent = total > 0 ? `${fmtTok(total)} tok` : "";
-    const timeEl = document.createElement("span");
-    timeEl.className = "meta";
-    // 本回合耗时（面板提交 → 回合结束）；无起点（如刷新后恢复）回落显示完成时刻
-    if (turnStartMs > 0) {
-      const s = (Date.now() - turnStartMs) / 1000;
-      timeEl.textContent = s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m${Math.round(s % 60)}s`;
-    } else timeEl.textContent = new Date().toTimeString().slice(0, 5);
+    const doneAtEl = document.createElement("span");
+    doneAtEl.className = "meta"; // 复制 icon 右侧：回答完成时刻（DSH 同款）
+    // 完成时刻取本回合最后一条 assistant 消息时间（0.10.27：取挂条墙钟晚挂/重放偏差数分钟；取 turn/end 又因
+    // 比最后消息晚 ~20ms，跨分钟边界会显示成下一分钟——远程实测 16:04 vs DSH 原生 16:03）
+    doneAtEl.textContent = new Date(turnAnsTs || turnLastTs || Date.now()).toTimeString().slice(0, 5);
     const sp = document.createElement("span");
     sp.className = "sp";
-    bar.append(copyBtn, tip, sp, usageEl, timeEl);
+    bar.append(copyBtn, tip, doneAtEl, sp); // 用时在折叠条摘要（DSH「已完成，用时 X」样式），不展示用量
     target.appendChild(bar);
     stepsEl.scrollTop = stepsEl.scrollHeight;
   }
@@ -1222,11 +1937,7 @@ ${assetScripts}
       cfg.workspaceMap = wsParsed.map;
       cfg.workspace = ""; // JSON 串不是合法路径，不能当单路径回退值
     } else if (wsParsed.invalid) console.warn("[dsh-assistant] data-workspace JSON 解析失败，按单路径处理");
-    // data-transport（0.9.26 起默认关 SSE）：缺省/任意值 = 纯轮询（从不发 SSE 请求，探测也没有）；
-    // 仅显式 "sse"/"auto" 启用实时通道探测（网关支持流式响应的环境用它回毫秒级推送）。
-    // 挂载配置经 INIT 合并进 cfg，transportPoll 在 mountPanel 启动段据此分流
-    const tOpt = String(cfg.transport ?? "").trim().toLowerCase();
-    cfg.transport = tOpt === "sse" || tOpt === "auto" ? "sse" : "";
+    // data-transport 已随 0.10.13 删 SSE 通道失效：面板恒为纯长轮询，该属性保留读取但不再分流
     return cfg;
   }
   async function api(path, opts = {}) {
@@ -1238,6 +1949,7 @@ ${assetScripts}
     // 已移至 mountPanel 末尾启动段一次性调用。
     const r = await fetch(`${cfg.baseURL}${path}`, {
       ...opts,
+      cache: "no-store", // 长轮询/结果回传绝不吃缓存：旧快照 command 重投会造成 410 死循环（0.10.29 实测）
       headers: {
         ...(cfg.apiKey
           ? { authorization: `Bearer ${cfg.apiKey}` }
@@ -1743,8 +2455,10 @@ ${assetScripts}
   let activeSessionId = "";
   const lastSeqByTask = new Map(); // 各任务已处理事件序号（0.8.31）：推送断连重连/接管时据此断点续传，不重不漏
   let cancelRequested = false; // 本地停止标志：中断 batch 循环、跳过后续命令执行
-  // 当前回合起点（面板提交 → 回合结束），操作条据此显示回合耗时；sessionStorage 持久化刷新后仍可算
-  let turnStartMs = Number(sessionStorage.getItem("dshAiTurnStart")) || 0;
+  // 当前回合首/末 journal 事件 time（epoch ms，lib 侧 ev.time ?? Date.now()）；fmtElapsed 据此算回合耗时
+  let turnFirstTs = 0;
+  let turnLastTs = 0;
+  let turnAnsTs = 0; // 本回合最后一条 assistant/message 时间：操作条完成时刻以它为准（对齐 DSH 原生消息完成时刻；turn/end 晚 ~20ms，跨分钟边界时会差 1 分钟）
   // 清除 get_state 留下的元素索引标注框（vendor 只在路由变化时清理，任务结束需主动清）
   function clearHighlights() {
     try {
@@ -1757,9 +2471,11 @@ ${assetScripts}
   }
   // 任务收尾共享重置：停止标志/输入态/弹窗钩子/高亮残留/模拟光标/提问卡一次清干净
   function resetTask() {
+    killLiveLine(); // 清求索占位行：切会话/新开时旧循环虽停，占位行 DOM 会残留（0.10.28 全程不灭后必须显式清）
     activeTaskId = 0;
     cancelRequested = false;
     chatMode = false;
+    answeredApprovals.clear(); // 新任务不再受上一任务已答审批影响（同工具同理由的新审批须正常弹卡）
     sessionStorage.removeItem("dshAiTask");
     setRunning(false);
     setDialogHook("off");
@@ -1784,14 +2500,12 @@ ${assetScripts}
     }
   }
   function finishTask(d) {
-    const tid = activeTaskId; // resetTask 会清零，先留作反馈归属
-    followTasks.delete(tid); // 终态退出：重连不再续订该任务（残留条目无害，仅省一拍空快照）
     resetTask();
     const label = d.status === "done" ? "完成" : d.status === "cancelled" ? "已停止" : "失败";
     setStatus(d.statusText || label); // 状态栏只放状态词
     // 已停止=用户主动取消非致命，走告警黄；真正失败才是错误红
     addStep(d.statusText || label, d.status === "cancelled" ? "warn" : d.status !== "done");
-    if (d.status === "done") attachActionBar(tid, d.usage);
+    if (d.status === "done") finalizeTurnEnd(null, null); // 任务模式收尾：操作条稳定落位（回答段由状态分支 flush）
   }
   function halt(e) {
     resetTask();
@@ -2105,13 +2819,16 @@ ${assetScripts}
   }
   // 切换到历史会话：拉取历史回放（relay 会按 sessionId 重挂被清理的记录），此后与 live 会话无异（可续聊/可操作页面）
   async function loadSession(entry) {
+    // 先清队列再停回合：stopRunningTurn 的等待窗口内轮询循环会看到终态并触发 flushNextPending，
+    // 若队列还在，排队消息会被补发进即将切走的会话（0.10.12 实测复发）
+    pendingQueue.length = 0; // 切会话丢弃待发送队列（属于上一个会话的排队内容）
+    renderPending();
     await stopRunningTurn(); // 旧回合进行中也放行切换：先自动停掉（会话保留）
     pollGen++; // 停掉当前任务轮询
     resetTask();
-    pendingQueue.length = 0; // 切会话丢弃待发送队列（属于上一个会话的排队内容）
-    renderPending();
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el);
     stepsEl.replaceChildren();
+    resetNativeRenderState(); // 消息流清空同步重置 native 渲染登记（jsEls/todo 卡/命令横幅）
     hideSessions();
     setStatus("正在加载会话历史…");
     try {
@@ -2187,6 +2904,9 @@ ${assetScripts}
 
   // 「+」开新会话：断开当前任务绑定（终止轮询），下一条输入新建任务会话；旧会话仍可在 DSH web UI 回看
   async function newChat() {
+    // 同 loadSession：先清队列再停回合，防终态 flush 把旧会话排队消息抢发进新会话
+    pendingQueue.length = 0; // 切新会话丢弃待发送队列（与切历史会话同规：旧会话排队的消息不能发进新会话）
+    renderPending();
     await stopRunningTurn(); // 旧回合进行中也放行：先自动停掉（会话保留）
     pollGen++; // 旧轮询循环检测到代际变化自行退出
     resetTask();
@@ -2196,20 +2916,19 @@ ${assetScripts}
     setSessFx("");
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el); // 卸载 DSH 渲染的 React root
     stepsEl.replaceChildren();
+    resetNativeRenderState(); // 消息流清空同步重置 native 渲染登记（jsEls/todo 卡/命令横幅）
     setStatus("空闲（输入即新任务）");
   }
 
   let pollGen = 0; // 轮询代际：新轮询启动后旧的自行退出（防双循环重复轮询）
-  let liveLoopTask = 0; // 当前存活 pollLoop 正在服务的 taskId（0=无循环）。兜底轮询模式下 nextSnapshot 走
-  // pollSnapshot 不注册 snapWaiters（那里只有 SSE 等待者），visibility 对账「循环已死」的判断不能再用
-  // snapWaiters.has(t)（0.9.21~0.9.41 恒误判 → 回前台必 loadSession → stopRunningTurn 把执行中回合停掉）
+  let liveLoopTask = 0; // 当前存活 pollLoop 正在服务的 taskId（0=无循环）。纯长轮询下循环阻塞在
+  // pollSnapshot 的挂起 fetch 里，「循环已死」判定不能靠任何等待者注册表——visibility 对账/续聊重拉
+  // 都以 liveLoopTask 为准（0.9.42 引入，0.10.13 起 SSE 等待者 snapWaiters 已随通道删除）
   async function pollLoop(taskId, startAfter = 0, reconSid = "") {
     const myGen = ++pollGen;
-    liveLoopTask = taskId; // 存活标记：visibility 对账据此判断「循环已死」（兜底模式下 snapWaiters 恒空不可用）
-    snapWaiters.get(taskId)?.resolve(null); // 唤醒旧循环使其看到代际失效退出（新循环接管）
+    liveLoopTask = taskId; // 存活标记：visibility 对账据此判断「循环已死」
     let after = startAfter;
     let wasRunning = null; // chat 模式运行态变化检测（避免每轮重复切 hook）
-    let turnAnswer = null; // 本回合回答缓冲（0.9.40）：执行中不渲染 answer 事件，done 时只展示最后一条作为回合交付
     let d = null; // 当前待处理快照（null=等待下一拍推送）
     let firstPoll = true;
     try {
@@ -2246,37 +2965,30 @@ ${assetScripts}
                 await new Promise((resolve) => setTimeout(resolve, 2000));
               }
             }
-            streamSub(taskId); // 首拍成功 → 订阅 SSE 推送（后续零 HTTP 轮询）
           } else {
-            d = await nextSnapshot(taskId, myGen); // 阻塞等下一拍推送（0.9.0 起无任何轮询请求）
+            d = await pollSnapshot(taskId, myGen); // 挂起长轮询（25s 兜底，有新内容毫秒级返回）
             if (myGen !== pollGen) return;
             if (!d) continue; // 代际失效唤醒（新循环已接管），静默退出
           }
         }
-        for (const ev of d.events ?? []) {
-          if (ev.seq <= after) continue; // seq 去重：SSE 订阅快照（after=0 补发全量）与 HTTP 首拍重叠，已渲染事件跳过（防首条气泡渲染 2 次）
-          if (ev.user) {
-            if (turnAnswer) {
-              // 上一回合交付先落地（DSH web 侧/续聊开启新回合而终态拍未到的兜底）
-              addStep(turnAnswer, false, true);
-              collapseProcess();
-              turnAnswer = null;
-            }
-            addUserBubble(ev.text); // 用户消息统一由 relay 事件回显（本地发送不重复画）
-          } else if (ev.md) turnAnswer = ev.text; // 回合交付缓冲：只留最后一条，done 时渲染
-          else addStep(ev.text, false, false);
-          after = Math.max(after, ev.seq);
-        }
-        lastSeqByTask.set(taskId, after); // 推送断连重连/接管续接点（0.8.31）
-        if (d.statusText) {
-          setStatus(d.statusText);
-          // 回合终态（已完成/已停止/已失败/任务失败/会话模式回合结束）：先交付本回合回答，再把过程收进折叠条；新回合开始时重置
-          const done = /已完成|已停止|已失败|任务失败|对话中（可继续输入）|对话中（上一回合异常）/.test(d.statusText);
+    // 同构事件流（0.10.0 单轨）：events[] 即 DSH SSE 同构信封（journal 透传 + relay 合成），
+    // 无 j:1 去重、无 native 双轨；旧 relay 兼容不再保留（面板与 relay 配套发版）
+    const merged = [];
+    for (const ev of d.events ?? []) if (ev.seq > after) merged.push(ev);
+    merged.sort((a, b) => a.seq - b.seq);
+    for (const ev of merged) {
+      if (ev.seq <= after) continue; // seq 去重：SSE 订阅快照（after=0 补发全量）与 HTTP 首拍重叠，已渲染事件跳过（防首条气泡渲染 2 次）
+      renderEnvelope(ev);
+      after = Math.max(after, ev.seq);
+    }
+    lastSeqByTask.set(taskId, after); // 推送断连重连/接管续接点（0.8.31）
+    if (d.statusText) {
+      setStatus(d.statusText);
+      // 回合终态（已完成/已停止/已失败/任务失败/会话模式回合结束）：先交付本回合回答，再把过程收进折叠条；新回合开始时重置
+      const done = /已完成|已停止|已失败|任务失败|对话中（可继续输入）|对话中（上一回合异常）/.test(d.statusText);
           if (done) {
-            if (turnAnswer) {
-              addStep(turnAnswer, false, true); // 回合交付：最后一条 answer 事件作为最终回复
-              turnAnswer = null;
-            }
+            killLiveLine(); // 回合终态：占位行让位（停止/失败等无 addStep 收尾的场景由此清除）
+            flushEnvelopeAnswer(false); // 回合交付：最后一条回答作为最终回复
             collapseProcess(); // 终态清扫：过程行归入折叠条（置于回答之上），默认收起
             flushNextPending(); // 待发送队列：回合结束自动补发下一条
           }
@@ -2294,15 +3006,22 @@ ${assetScripts}
                   cmdCacheSet(d.command.commandId, v);
                   return v;
                 })();
-          try {
-            await api("/task/result", {
-              method: "POST",
-              body: JSON.stringify({ taskId, commandId: d.command.commandId, value }),
-            });
-          } catch {
-            // 404/410 属预期竞态：命令执行期间回合已收尾（终态收敛/停止/兜底），或该命令
-            // 已被前一次回传结算（重复投递的第二次回传）。relay 已 settle，静默丢弃即可
-            // ——不红字报错、不中断轮询
+          // 回传结果：404/410 属预期竞态（命令执行期间回合已收尾/命令已作废/被前一次重复回传结算），
+          // relay 已 settle，静默丢弃即可——不红字报错、不中断轮询；
+          // 网络类失败（断网/代理抖动，实测 0.9.45 断网续聊场景）短暂重试 2 次（1s/2s 退避），
+          // 耗尽仍失败交给 relay 的 pending 命令重投 + cmdCache 去重兜底（至少一次语义）
+          for (let ri = 0; ; ri++) {
+            try {
+              await api("/task/result", {
+                method: "POST",
+                body: JSON.stringify({ taskId, commandId: d.command.commandId, value }),
+              });
+              break;
+            } catch (e) {
+              const msg = String(e?.message ?? e);
+              if (ri >= 2 || /404|410|已作废|任务不存在/.test(msg)) break;
+              await new Promise((r) => setTimeout(r, 1000 * (ri + 1)));
+            }
           }
           d = null;
           continue; // 等下一拍推送（命令结果回报后的新事件/新命令由 relay 主动推）
@@ -2311,7 +3030,7 @@ ${assetScripts}
         else if (qboxEl.dataset.src !== "ask") hideApproval(); // 孤儿卡（SSE asks 通道渲染）不归任务管：不误收
         if (d.question) showQuestion(d.question);
         else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1" && qboxEl.dataset.src !== "ask") hideQuestion();
-        if (d.chat) {
+        if (d.status === "chat") {
           // 会话模式：常驻不终态；回合中禁输入显示停止，空闲恢复输入（0.9.0 起空闲期推送零流量，无需退避/息轮）
           chatMode = true;
           const r = d.status === "running";
@@ -2320,7 +3039,7 @@ ${assetScripts}
             setRunning(r);
             setDialogHook(r ? "on" : "off");
             if (!r) {
-              attachActionBar(taskId, d.usage); // 回合结束：最后一条回复挂操作条（含刷新重放首拍）
+              finalizeTurnEnd(null, null); // 回合结束：操作条稳定落位（flush 时已带 mdEl/文件行登记，此处兜底无 flush 的拍）
               try {
                 pc?.hideMask(); // 回合结束收起模拟光标与点击特效，页面交还用户
               } catch {
@@ -2332,18 +3051,14 @@ ${assetScripts}
           // 会话模式回合结束不走 finishTask/resetTask（任务常驻），空闲拍清索引标注（防切换拍漏清）
           if (!r) clearHighlights();
           d = null;
-          if (sseBlocked && !r) {
-            // 兜底模式「done 即停拍」（0.9.30，替代 0.9.25 驻泊/0.9.27 时机修正）：快照 type=done
-            // （回合已结束）后不再发任何任务 poll——
-            // ① 面板自己续聊：发送路径「无等待者重拉 pollLoop」即刻恢复轮询（不等任何定时器）；
-            // ② DSH web 侧续聊：回前台 visibilitychange 对账 loadSession 兜住（可见空闲期不同步，知情取舍）；
-            // ③ 任务 30 分钟懒清理后续聊 404：发送路径 history 重挂自愈（既有管线）。
-            // followTasks 先除名：/ask/poll 兜底循环 5s 内恢复挂起拍，面板在线心跳（askSeen）不断，
-            // 空闲期孤儿提问/审批卡照常进面板（驻泊时代的放行代价一并消除）
-            followTasks.delete(taskId);
+          if (!r) {
+            // 「done 即停拍」（0.9.30）：快照 type=done（回合已结束）后不再发任何任务 poll——
+            // ① 面板自己续聊：发送路径「无存活循环重拉 pollLoop」即刻恢复轮询（不等任何定时器）；
+            // ② DSH web 侧续聊：回前台 visibilitychange 对账 wakeReconcile 兜住（可见空闲期不同步，知情取舍）；
+            // ③ 任务 30 分钟懒清理后续聊 404：发送路径 history 重挂自愈（既有管线）
             return;
           }
-          continue; // 空闲期无限等下一拍推送（原 800ms~4s 退避与 20s 息轮已随轮询删除）
+          continue; // running 中：挂下一拍长轮询
         }
         if (d.status !== "running") {
           finishTask(d);
@@ -2354,7 +3069,6 @@ ${assetScripts}
     } catch (e) {
       // 任务记录随 relay 重启清空：恢复监听撞 404 属预期场景，优雅降级而非红错；
       // 仅当轮询的仍是当前绑定任务才降级（续聊自动重挂后旧循环已被新 pollLoop 接管，静默退出即可）
-      followTasks.delete(taskId);
       if (TASK_GONE_RE.test(String(e?.message ?? e))) {
         if (taskId === activeTaskId) {
           // 对账模式（reconSid 非空，0.9.44）：空闲对账撞 404 = 任务被懒清理，静默转 history 重挂；
@@ -2366,12 +3080,6 @@ ${assetScripts}
     } finally {
       // 仅当代际仍最新才清存活标记：同任务重入（续聊重拉/接管）时旧循环退出，标记属于新循环不能动
       if (myGen === pollGen && liveLoopTask === taskId) liveLoopTask = 0;
-      // 焦点已离开本任务：退订防僵尸推送积压；同任务重入（接管重拉等）不退订——退订与新一轮 sub 存在乱序竞态
-      if (activeTaskId !== taskId) {
-        followTasks.delete(taskId);
-        pendingSnapshots.delete(taskId);
-        streamUnsub(taskId);
-      }
     }
   }
 
@@ -2390,7 +3098,8 @@ ${assetScripts}
       setStatus("相同内容刚已提交，已忽略这次重复发送");
       return;
     }
-    lastSent = { text: task, ts: Date.now() };
+    // lastSent 必须在入队判定之后再写：先写会把 2837 的「与执行中回合同文本」判定变成恒真，
+    // 执行中排队的所有新消息都被误判为重复发送而吞掉（0.10.12 实测复发）
     // 执行中/提交在途：一律进待发送队列（chip 可撤回，↑ 可插队立即发），回合结束自动补发；
     // 不再要求 stopBtn 已亮——建任务 RTT 窗口内（stopBtn 未亮、activeTaskId 还是旧值/空）同样入队，
     // 否则第二次提交会落到「停旧建新」分支建出第二个任务。斜杠命令除外：入队会把 /compact 等当续聊
@@ -2411,6 +3120,7 @@ ${assetScripts}
       setStatus(`执行中：已加入待发送（${pendingQueue.length} 条），本回合结束自动发出`);
       return;
     }
+    lastSent = { text: task, ts: Date.now() };
     inputEl.value = "";
     autoGrow();
     submitting = true;
@@ -2484,14 +3194,14 @@ ${assetScripts}
         cancelRequested = false;
         setDialogHook("on");
         await submit(activeTaskId);
-        turnStartMs = Date.now(); // 续聊新回合起点（操作条据此显示回合耗时）
-        sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
+        lastLocalSubmitAt = Date.now(); // 回显回声豁免窗口起点（见声明处注释）
         setRunning(true);
-        // 循环已死（降级/被接管后无等待者）才重拉；活循环由 SSE 推送直接驱动（0.9.0）
-        if (!snapWaiters.has(activeTaskId))
+        // 循环已死（降级/被接管后无存活循环）才重拉；活循环阻塞在挂起 poll 里自然接住新事件
+        if (liveLoopTask !== activeTaskId)
           pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0);
         // 气泡由 relay 的 user 事件经推送回显（刷新重放也能恢复），本地不重复画
         setStatus("已提交，DSH agent 执行中");
+        ensureLiveLine(); // 首个可见内容前的占位行（原生「深度求索中」样式）
       } catch (e) {
         // 状态分裂兜底（如刚切回会话、首轮 poll 还没带回 running 态）：面板认为空闲但 relay 回合仍在——
         // 直接调 cancel 停掉残留回合（此刻 stopBtn 未亮，stopRunningTurn 会空转；等同点停止，会话保留）后重发一次
@@ -2503,12 +3213,12 @@ ${assetScripts}
           }
           try {
             await submit(activeTaskId);
-            turnStartMs = Date.now();
-            sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
+            lastLocalSubmitAt = Date.now();
             setRunning(true);
             setStatus("已提交，DSH agent 执行中");
-            if (!snapWaiters.has(activeTaskId))
-              pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0); // 循环已死才重拉（0.9.0 起活循环由推送驱动）
+            ensureLiveLine();
+            if (liveLoopTask !== activeTaskId)
+              pollLoop(activeTaskId, lastSeqByTask.get(activeTaskId) ?? 0); // 循环已死才重拉
             return;
           } catch (e2) {
             e = e2; // 重发仍失败：落入下方通用错误处理
@@ -2526,11 +3236,11 @@ ${assetScripts}
           activeTaskId = d.taskId; // 重挂得到新 taskId，回写绑定
           sessionStorage.setItem("dshAiTask", String(d.taskId));
           await submit(d.taskId);
-          turnStartMs = Date.now();
-          sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
+          lastLocalSubmitAt = Date.now();
           setRunning(true);
           addStep(`检测到 relay 重启，会话已自动重挂（新任务 ${d.taskId}），消息已重新提交`, "warn");
           setStatus("已提交，DSH agent 执行中");
+          ensureLiveLine();
           pollLoop(d.taskId, d.seq); // 接管轮询（自增 pollGen 令旧循环失效），从重挂末尾续接不重不漏
         } catch (e2) {
           taskGone(); // 重挂也失败：降级解绑，引导走历史会话
@@ -2546,8 +3256,6 @@ ${assetScripts}
       stepsEl.appendChild(sep);
     }
     clearHighlights(); // 兜底清掉上一任务可能残留的索引标注（首条气泡由 relay 的 user 事件经 poll 回显，刷新/切会话回放不丢）
-    turnStartMs = Date.now(); // 新任务回合起点（操作条据此显示回合耗时）
-    sessionStorage.setItem("dshAiTurnStart", String(turnStartMs));
     try {
       const { customPrompt, aiLevel, workspace, workspaceMap } = await readCfg();
       // 多工作空间路由映射：发起任务那一刻按当前路由命中目录；未命中保持原值
@@ -2573,10 +3281,12 @@ ${assetScripts}
       sessionStorage.setItem("dshAiTask", String(d.taskId));
       saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), prompt: sessPrompt, fx: sessFx, ts: Date.now(), ws: ws || "" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）
       cancelRequested = false;
+      lastLocalSubmitAt = Date.now(); // 回显回声豁免窗口起点（见声明处注释）
       setRunning(true);
       setDialogHook("on");
       addStep(`已创建 DSH 会话：${d.sessionId}（可在 DSH web UI 查看/追问）`);
       setStatus("任务已提交，DSH agent 执行中");
+      ensureLiveLine(); // 新任务同样起占位行（0.10.28 修复：此前只有续聊路径有，新任务全程无「深度求索中」动态行，长工具静默期像卡死）
       pollLoop(d.taskId);
     } catch (e) {
       // 本标签页已有进行中的任务（0.8.24）：自动认领接管，不再红字报错；
@@ -2722,6 +3432,10 @@ ${assetScripts}
   // ---------- DSH 权限审批卡：越权请求（如写工作区外文件）原本只在 DSH web UI 弹，这里面板内直接批 ----------
   // opts.answerUrl/opts.source：孤儿卡（DSH 自发会话）审批端点与来源 sessionId，缺省保持绑定任务行为
   let approvalKey = "";
+  // 已本地应答的审批 key 集合（0.9.47）：应答后在途长轮询拍/重连重放仍可能携带同一条审批
+  //（快照构建早于 relay 结算），无此去重会“选完又弹一下再消失”——与命令 cmdCache 去重（0.9.18）同类问题
+  const answeredApprovals = new Set();
+  const ANSWERED_CAP = 50; // 审批是低频交互，留最近 N 条防长会话膨胀（对齐 cmdCache 容量思路）
   function hideApproval() {
     approvalKey = "";
     if (qboxEl.dataset.ap === "1") {
@@ -2733,6 +3447,7 @@ ${assetScripts}
   }
   function showApproval(a, opts = {}) {
     const key = `${a.toolName}|${a.reason}|${a.callId ?? ""}`; // 孤儿卡带 holdId：先后两张同工具同理由的审批不误判为已渲染
+    if (answeredApprovals.has(key)) return; // 已应答审批的重复投递：不再二次弹卡
     if (approvalKey === key && qboxEl.dataset.ap === "1") return; // 同一审批已渲染（poll 幂等）
     approvalKey = key;
     hideQuestion(); // 审批与提问互斥（agent 阻塞在审批上不可能同时提问）
@@ -2769,6 +3484,8 @@ ${assetScripts}
           body: JSON.stringify({ callId: a.callId, outcome }),
         });
         // 决定气泡由 relay approvalRoute 以 user 事件下发，本地不重复画
+        answeredApprovals.add(key); // 记入已答：在途拍/重连重放同审批不再二次弹卡
+        if (answeredApprovals.size > ANSWERED_CAP) answeredApprovals.delete(answeredApprovals.values().next().value); // 淘汰最早一条
         hideApproval();
       } catch (e) {
         setStatus(`审批提交失败：${e.message}`);
@@ -2780,178 +3497,8 @@ ${assetScripts}
     qboxEl.hidden = false;
   }
 
-  // ---------- SSE 推流（0.9.1）：单条 HTTP 流式连接多路复用，彻底替代 /ask/poll 心跳与 /task/poll 长轮询 ----------
-  // 0.9.0 曾用 WebSocket，但业务代理链普遍剥 Upgrade 头（wss 握手 404）；SSE 与现有 API 同路径，零代理配置兼容。
-  // 孤儿卡/任务事件/命令全部由 relay 主动推送，对齐 DSH 官方「pending 注册表 + 连接即重放」：
-  // 重连后按断点（lastSeqByTask）补发，不丢事件；空闲期零请求，后台标签零套接字
-  let streamCtrl = null; // 当前 SSE 连接的 AbortController（null=未连接）
-  let streamOpening = false;
-  let streamClientId = ""; // ready 下发的连接标识：上行订阅（POST /stream/sub）凭此关联到本 SSE 连接
-  let streamBackoff = 500; // 重连退避 500ms×2ⁿ 封顶 10s（对齐 DSH 官方 connection 退避策略），连上复位
-  let streamDownSince = 0; // 断连起点（0=连接正常）：>60s 走原 pollLoop 降级语义
-  let streamDegradeTimer = 0;
-  const snapWaiters = new Map(); // taskId -> { resolve, gen }：pollLoop 阻塞等下一拍推送
-  const followTasks = new Set(); // 已订阅任务（含活跃 pollLoop）：ready 重连统一续订，不重复发 sub
-  // taskId -> 快照帧队列：无等待者期间到达的帧排队（每帧是相对服务端断点的增量，必须逐帧消费不能覆盖合并，否则丢中间增量）
-  const pendingSnapshots = new Map();
-
-  // —— 0.9.21 长轮询兜底：部分业务网关会缓冲流式响应（玉柴 QAS 实测：SSE 连接挂着但一个字节都不吐，
-  // ready 帧到不了面板 → clientId 拿不到、/stream/sub 全 404、推送全瘫，且用户没有网关配置权限）——
-  // 检测到即自动回退既有 HTTP 端点：任务快照走 /task/:id/poll 长轮询，孤儿卡走 /ask/poll 心跳
-  let sseBlocked = false; // true=网关缓冲 SSE 已切换长轮询兜底；ready 一旦正常到达即恢复推送（钉死轮询模式下恒 true，ready 永不到达）
-  let readyWatchdog = 0; // ready 看守定时器：连接建立后 8s 内未见 ready 帧即判定被网关缓冲
-  let frameWatchdog = 0; // 帧级看门狗：SSE 建立后连续 45s 无任何字节（relay 心跳 15s 一帧）视为半死连接
-  let pollFallbackGen = 0; // 兜底循环世代：ready 恢复后 ++，旧挂起拍发现代际不符自行退出（防残留双跑）
-  let askLoopCtrl = null; // 在途 /ask/poll 挂起请求的 AbortController：stopPollFallback 时立刻掐断释放连接
-  // data-transport（0.9.26 起默认关 SSE）：缺省即纯轮询——缓冲网关下 SSE 探测徒增噪音，长轮询已覆盖全部能力；
-  // 仅显式 data-transport="sse"/"auto" 才启用 SSE 实时通道（网关支持流式的环境回毫秒级推送）
-  const tOpt = String(INIT.transport ?? "").trim().toLowerCase();
-  const transportPoll = tOpt !== "sse" && tOpt !== "auto";
-  let streamAbortByWatchdog = false; // 看门狗主动掐流标记：与 visibility 主动断区分，前者仍需重连
-  let sseFailCount = 0; // 连续「无 ready」失败拍数（0.9.26）：网关直接拒连（非缓冲挂起）时靠它转兜底
-  let readySeenAt = 0; // 本拍是否见过 ready 帧（>0=见过）：streamEnsure 尾部判失败/复位用
-
-  // 上行订阅走无状态 HTTP（SSE 单向下行）；断点续传：服务端按 after 补发之后全量，不重不漏
-  function streamSub(taskId) {
-    followTasks.add(taskId);
-    // 兜底模式下不发 sub：此时无有效 clientId，POST 必失败；恢复推送时 ready 分支统一续订
-    if (streamCtrl && !sseBlocked)
-      api("/stream/sub", {
-        method: "POST",
-        body: JSON.stringify({
-          clientId: streamClientId,
-          taskId,
-          after: lastSeqByTask.get(taskId) ?? 0,
-        }),
-      }).catch(() => {}); // 失败静默（连接刚断等）：重连后 ready 续订兜底
-  }
-  // 上行退订：循环退出且焦点已离开该任务时调用，防僵尸订阅推送无限积压（幂等，连接不存在也成功）
-  function streamUnsub(taskId) {
-    if (streamCtrl)
-      api("/stream/unsub", {
-        method: "POST",
-        body: JSON.stringify({ clientId: streamClientId, taskId }),
-      }).catch(() => {});
-  }
-  // 渲染孤儿卡（形状与原 /ask/poll 快照一致）：任务绑定卡显示中让路不渲染不收卡，条目留在 relay 池下拍再取
-  function renderAsks(m) {
-    if (!qboxEl.hidden && qboxEl.dataset.src !== "ask") return;
-    if (m.approval)
-      showApproval(m.approval, { answerUrl: "/ask/approval", source: m.approval.sessionId });
-    else hideApproval();
-    // 审批优先于提问：同拍都有时只渲染审批卡，提问留池下拍再取
-    if (m.question && !m.approval)
-      showQuestion(m.question, { answerUrl: "/ask/answer", source: m.question.sessionId });
-    else if (!qboxEl.hidden && qboxEl.dataset.ap !== "1") hideQuestion();
-  }
-  function streamDispatch(m) {
-    if (m.type === "snapshot") {
-      const w = snapWaiters.get(m.taskId);
-      if (w) {
-        snapWaiters.delete(m.taskId);
-        w.resolve(m);
-      } else {
-        // 无等待者（循环正在处理上一拍）：入队——循环下一拍优先消费，不再需要按拍重发订阅
-        //（0.9.1~0.9.3 的按拍 sub 是自激请求风暴：sub→必回快照→空转→再 sub→…）
-        let q = pendingSnapshots.get(m.taskId);
-        if (!q) pendingSnapshots.set(m.taskId, (q = []));
-        if (q.length > 64) {
-          // 僵尸订阅兜底：循环已死且焦点仍在（接管等场景）无人消费——清队退订自愈，历史切回时会重新订阅
-          pendingSnapshots.delete(m.taskId);
-          followTasks.delete(m.taskId);
-          streamUnsub(m.taskId);
-          return;
-        }
-        q.push(m);
-      }
-    } else if (m.type === "asks") {
-      renderAsks(m);
-    } else if (m.type === "ready") {
-      readySeenAt = Date.now(); // 本拍已见 ready：streamEnsure 尾部失败计数复位依据
-      streamClientId = m.clientId || "";
-      streamBackoff = 500; // 连上复位退避
-      if (readyWatchdog) {
-        clearTimeout(readyWatchdog); // ready 看守解除：通道确认可用
-        readyWatchdog = 0;
-      }
-      armFrameWatchdog(); // 帧级看门狗启动：此后任何字节都重置，45s 静默即掐线重连
-      if (sseBlocked) {
-        // 兜底期间 ready 正常到达：网关放行了（网关修复/换了网络环境），恢复实时推送并停掉兜底
-        sseBlocked = false;
-        stopPollFallback(); // 停孤儿卡挂起循环（0.9.22 改挂起式）；任务循环下一拍经 nextSnapshot 自然回到 SSE 等待，无需重启
-      }
-      setAnnounceEnabled(m.mcpEnabled === true); // MCP 开启才发 tabs/announce 心跳（0.9.14：关闭即零请求）
-      if (streamDownSince) {
-        streamDownSince = 0; // 重连成功：状态栏由随后快照的 statusText 刷新（续订即回一拍）
-        clearTimeout(streamDegradeTimer);
-      }
-      for (const t of followTasks) streamSub(t); // 重连续订：按断点补发自愈
-    } else if (m.type === "task-offer") {
-      // MCP 任务邀请（0.9.12）：本页且空闲才跟随——认领语义，多页同 tabKey 不存在（tabKey 全局唯一），
-      // 已有任务让路；认领后走与普通任务完全一致的 pollLoop 执行链（命令领取/确认栏/进度行天然生效）
-      if (m.tabKey === tabKey && !activeTaskId && !sessionStorage.getItem("dshAiTask")) {
-        activeTaskId = m.taskId;
-        sessionStorage.setItem("dshAiTask", String(m.taskId));
-        setRunning(true);
-        setDialogHook("on");
-        setStatus("MCP 客户端已接入本页");
-        pollLoop(m.taskId);
-      }
-    }
-  }
-  // ready 看守（0.9.21）：连接建立后 8s 内 ready 帧没到 = 网关在缓冲流式响应（网关不配置改不了，
-  // 只能面板侧自愈）。掐掉这条只进不出的流、置 sseBlocked 并启动长轮询兜底
-  function armReadyWatchdog() {
-    clearTimeout(readyWatchdog);
-    readyWatchdog = setTimeout(() => {
-      readyWatchdog = 0;
-      streamCtrl?.abort(); // 先掐流：读循环退出 → 尾部走低频探测（探测必须持续，网关恢复后 ready 一到即自愈）
-      enterPollFallback();
-    }, 8000);
-  }
-  // 进入长轮询兜底（0.9.26 自 watchodg 超时收口公用）：唤醒在 SSE 上空等的循环改走长轮询并启动兜底循环
-  function enterPollFallback() {
-    if (sseBlocked) return; // 兜底已在跑：不重复提示/重启
-    sseBlocked = true;
-    if (streamDownSince) {
-      streamDownSince = 0; // 兜底已接管，60s 断连降级不再适用——别把长轮询下正常工作的任务监听误杀
-      clearTimeout(streamDegradeTimer);
-    }
-    for (const w of snapWaiters.values()) w.resolve(null); // 唤醒在 SSE 上空等的循环：下一拍改走长轮询
-    snapWaiters.clear();
-    startPollFallback();
-    setStatus("实时通道不可用，已切换轮询模式（秒级延迟）"); // 一次一提示（平静非错误红）
-  }
-  // 帧级看门狗：SSE 建立后连续 45s 无任何字节（relay 心跳 15s 一帧）即判半死连接，掐线走既有重连
-  function armFrameWatchdog() {
-    clearTimeout(frameWatchdog);
-    frameWatchdog = setTimeout(() => {
-      frameWatchdog = 0;
-      streamAbortByWatchdog = true; // 与 visibility 主动断区分：看门狗掐线后仍要重连
-      try {
-        streamCtrl?.abort();
-      } catch {
-        /* 连接已自行结束 */
-      }
-    }, 45000);
-  }
-  // 兜底挂起循环（0.9.22 起改挂起式，替代 0.9.21 的 3s 间隔轮询——网络面板从每分钟约 20 条请求降为稳态
-  // 仅 1 条 pending）：/ask/poll 有孤儿卡毫秒级返回、无卡服务端挂住最长 25s，故返回即渲染、立刻再挂下一发，
-  // 成功后无需任何延时。除拉取孤儿提问/审批卡外，relay 侧还以它判定「面板在线」（长轮询模式下没有 SSE 连接，
-  // hub 在线判定恒 false，心跳一停提问卡/审批卡就被放走官方 UI）；挂起期间的 askSeen 心跳由 relay 自行续命，
-  // 面板侧无需另发。世代守卫与任务 pollSnapshot 循环同款：stopPollFallback ++ 世代，旧拍返回后自行退出
-  function startPollFallback() {
-    // 0.9.31 砍孤儿卡轮询：面板只服务自己发起的会话，DSH 自发会话的提问/审批由 relay 直接放行官方 UI
-    //（lib/index.js 两处托管分支已改 next()），/ask/poll 不再发起。
-    // 兜底模式稳态连接：执行中 1 条任务挂起拍（25s），空闲 0 条——网络面板绝对干净
-  }
-  function stopPollFallback() {
-    pollFallbackGen++; // 世代号防旧循环残留：在途挂起拍返回后发现代际不符自行退出
-    askLoopCtrl?.abort(); // 掐断在途挂起请求：立刻释放同域连接，不等服务端 25s 超时
-    askLoopCtrl = null;
-  }
-  // 兜底任务快照：复用既有 /task/:id/poll 长轮询端点（有新内容立即返回，无内容挂起最长 25s）。
-  // 响应即快照本体（形状与 SSE snapshot 帧一致，唯缺 type 字段），补齐后交 pollLoop 同一消费路径
+  // 任务快照挂起长轮询（0.10.13 起唯一通道；原为 SSE 兜底）：复用 /task/:id/poll 长轮询端点
+  // （有新内容立即返回，无内容挂起最长 25s）。响应即快照本体，补 type 后交 pollLoop 同一消费路径
   async function pollSnapshot(taskId, myGen) {
     let lastRaw = ""; // 上一拍快照原样串：秒回节流判「内容没变」用
     let seenQ = ""; // 已见提问卡 callId 游标（0.9.24）：卡没变时服务端不再秒回，与无卡同拍挂满 25s
@@ -2960,14 +3507,32 @@ ${assetScripts}
       const t0 = Date.now();
       let snap;
       try {
-        snap = await api(
-          `/task/${taskId}/poll?after=${lastSeqByTask.get(taskId) ?? 0}&tab=${encodeURIComponent(tabKey)}` +
-            `&seenQ=${encodeURIComponent(seenQ)}&seenA=${encodeURIComponent(seenA)}`,
-        );
+        // 看门狗（0.10.28）：挂起 fetch 一旦变僵尸（网关静默掐连/标签页冻结后连接半开）循环会永久
+        // 卡死在 await 上——liveLoopTask 仍指向本任务，回前台对账（只认「循环已死」）也不会重启，
+        // 表现为面板彻底失聪、relay 侧 browser_* 全部 120s 超时。32s（25s 服务端挂起上限 + 余量）
+        // 无响应即 abort，走下方网络错误退避重试，循环自愈
+        snap = await new Promise((resolve, reject) => {
+          const ac = new AbortController();
+          const wd = setTimeout(() => ac.abort(), 32_000);
+          api(
+            `/task/${taskId}/poll?after=${lastSeqByTask.get(taskId) ?? 0}&tab=${encodeURIComponent(tabKey)}` +
+              `&seenQ=${encodeURIComponent(seenQ)}&seenA=${encodeURIComponent(seenA)}`,
+            { signal: ac.signal },
+          ).then(
+            (v) => {
+              clearTimeout(wd);
+              resolve(v);
+            },
+            (e) => {
+              clearTimeout(wd);
+              reject(e);
+            },
+          );
+        });
       } catch (e) {
-        // 网络抖动：退避 2s 重试，不炸不静默卡死；403（tabKey 不匹配）/404（任务随 relay 重启失效）
-        // 等业务错误照旧上抛，交给 pollLoop 既有降级语义处理
-        if (!/fetch|network|failed/i.test(String(e?.message ?? e))) throw e;
+        // 网络抖动/看门狗超时：退避 2s 重试，不炸不静默卡死；403（tabKey 不匹配）/404（任务随 relay
+        // 重启失效）等业务错误照旧上抛，交给 pollLoop 既有降级语义处理
+        if (!/fetch|network|failed|abort/i.test(String(e?.message ?? e) + String(e?.name ?? ""))) throw e;
         await new Promise((resolve) => setTimeout(resolve, 2000));
         continue;
       }
@@ -2983,125 +3548,6 @@ ${assetScripts}
       lastRaw = raw;
       if (myGen !== pollGen) return null; // 节流睡眠期间循环已被接管：丢弃旧拍
       return { ...snap, type: "snapshot" };
-    }
-  }
-  function scheduleReconnect() {
-    if (streamCtrl || streamOpening) return;
-    const need = document.visibilityState === "visible" || followTasks.size > 0;
-    if (!need) return; // 后台且无跟随任务：不开连（零连接零流量）
-    if (followTasks.size && !streamDownSince) {
-      streamDownSince = Date.now();
-      setStatus("与本地助手连接中断，重连中…"); // 静默退避重连，不用错误红
-      streamDegradeTimer = setTimeout(() => {
-        if (!streamDownSince || streamCtrl) return;
-        // >60s 仍连不上：对齐原 pollLoop 断连降级（告警黄非错误红；DSH 会话本体仍在，可从历史会话切回）
-        streamDownSince = 0;
-        pollGen++; // 令所有活跃 pollLoop 失效
-        for (const w of snapWaiters.values()) w.resolve(null);
-        snapWaiters.clear();
-        followTasks.clear();
-        pendingSnapshots.clear();
-        resetTask();
-        addStep(
-          "与本地助手（relay）断开超过 1 分钟，已停止监听。请确认 DSH web 服务正在运行，之后可在「历史会话」中切回本会话继续。",
-          "warn",
-        );
-        setStatus("本地助手连接断开");
-      }, 60000);
-    }
-    setTimeout(() => void streamEnsure(), streamBackoff);
-    streamBackoff = Math.min(streamBackoff * 2, 10000);
-  }
-  async function streamEnsure() {
-    if (transportPoll) return; // data-transport="poll" 钉死轮询（0.9.22）：从不发起任何 SSE 请求——初始挂载、
-    // visibility 变化重连、兜底期间低频探测的所有调用点统一在此短路，探测定时器也随之永不启动
-    if (streamCtrl || streamOpening) return;
-    if (document.visibilityState !== "visible" && !followTasks.size) return; // 后台零连接
-    streamOpening = true;
-    let aborted = false;
-    try {
-      const cfg = await readCfg();
-      relayBase = cfg.baseURL; // 与 api() 同源维护（GenUI iframe runtime 地址引用依赖）
-      streamCtrl = new AbortController();
-      readySeenAt = 0; // 新拍从零计 ready：上一拍的见帧记录不能带到本拍
-      armReadyWatchdog(); // ready 看守：8s 内未见 ready 帧即判网关缓冲，转长轮询兜底
-      // token 留空 = 代理鉴权模式：凭据由业务代理统一注入请求头（authorization），前端不暴露口令
-      const resp = await fetch(`${cfg.baseURL}/stream`, {
-        headers: cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {},
-        signal: streamCtrl.signal,
-      });
-      if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`); // → 退避重连
-      const reader = resp.body.getReader();
-      const dec = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (frameWatchdog) armFrameWatchdog(); // 任何字节到都算活性（含 : ping 注释帧）：重置帧看门狗
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf("\n\n")) >= 0) {
-          const chunk = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          const line = chunk.split("\n").find((l) => l.startsWith("data: "));
-          if (!line) continue; // 心跳注释行（: ping）等无 data 帧
-          try {
-            streamDispatch(JSON.parse(line.slice(6)));
-          } catch {
-            /* 坏帧忽略 */
-          }
-        }
-      }
-    } catch {
-      /* 正常关闭/网络断/主动 abort 都走这里 */
-    }
-    aborted = streamCtrl?.signal.aborted === true;
-    streamCtrl = null;
-    streamClientId = "";
-    streamOpening = false;
-    if (readyWatchdog) {
-      clearTimeout(readyWatchdog); // 连接已结束：看守随之撤销（ready 正常到达时已清，此处兜底）
-      readyWatchdog = 0;
-    }
-    if (frameWatchdog) {
-      clearTimeout(frameWatchdog);
-      frameWatchdog = 0;
-    }
-    if (!readySeenAt) {
-      // 本拍连 ready 都没见到（连接被拒/HTTP 错误/秒断）：累计失败，连续 2 拍即转兜底——
-      // 0.9.25 前此处只清看门狗走重连，网关直接拒连（非缓冲挂起）时 sseBlocked 永不置位、
-      // 兜底永不启动，面板在 SSE 上空等（玉柴实测「续聊后收不到回复」的根因）
-      sseFailCount++;
-      if (!sseBlocked && sseFailCount >= 2) {
-        sseFailCount = 0;
-        enterPollFallback();
-      }
-    } else {
-      sseFailCount = 0; // ready 到过：通道曾可用，失败计数复位
-    }
-    if (sseBlocked) {
-      // 兜底生效期间：SSE 只做低频探测。不走 scheduleReconnect——那会启动 60s 断连降级，
-      // 而兜底模式下任务监听一切正常，不能被误杀
-      setTimeout(() => void streamEnsure(), streamBackoff);
-      streamBackoff = Math.min(streamBackoff * 2, 30000);
-    } else if (!aborted || streamAbortByWatchdog)
-      scheduleReconnect(); // 看门狗掐线视为断连走既有重连；主动断（visibility 联动）不重连，切回可见时再连
-    streamAbortByWatchdog = false;
-  }
-  function nextSnapshot(taskId, myGen) {
-    // 订阅一次长效生效（0.9.4）：仅在任务首次跟随时发一次 sub POST；后续快照全部由服务端变化时主动推送，
-    // 到达时无等待者就进缓冲下拍消费——按拍重发 sub 会自激成请求风暴（sub→必回快照→空转→再 sub，0.9.1~0.9.3 实际事故）
-    if (!followTasks.has(taskId)) streamSub(taskId);
-    const q = pendingSnapshots.get(taskId);
-    if (q?.length) return Promise.resolve(q.shift()); // 消费排队帧：零请求零等待
-    if (sseBlocked) return pollSnapshot(taskId, myGen); // 长轮询兜底（0.9.21）：不等 SSE，直接挂 /task/:id/poll
-    return new Promise((resolve) => snapWaiters.set(taskId, { resolve, gen: myGen }));
-  }
-  function streamSyncVisibility() {
-    if (document.visibilityState === "visible") return void streamEnsure();
-    if (!followTasks.size && streamCtrl) {
-      // 后台且无跟随任务：断流（零套接字零流量）；跟随任务运行中必须保持——浏览器是命令执行器，断连命令无人执行任务卡死
-      streamCtrl.abort();
     }
   }
 
@@ -3318,19 +3764,25 @@ ${assetScripts}
   }
 
   // MCP 标签页心跳（0.9.12）：向 relay 注册本页 tabKey/url/title，供 MCP browser_list_tabs/attach 使用。
-  // 0.9.14：是否心跳由 relay /stream ready 帧的 mcpEnabled 决定——关闭态零请求（旧兜底：404 后永久停报）
+  // 0.10.13：ready 帧随 SSE 通道删除，改为挂载时探测一次——relay 对未开启 MCP 回 204（面板据空响应体
+  // 识别后永久停报，稳态零请求）；开启则回 200，开 30s 心跳续命（relay 侧 60s TTL）
   let mcpAnnounceDead = false;
   let announceStarted = false;
-  function setAnnounceEnabled(on) {
-    if (!on || announceStarted || mcpAnnounceDead) return;
+  let lastAnnounceAt = 0; // 最近一次心跳时刻：唤醒对账据此免发——聚焦/回前台不额外加请求（0.9.46）
+  async function announceBoot() {
+    const d = await announceTab();
+    if (d?.ok !== true) {
+      mcpAnnounceDead = true; // MCP 未开启（204 空响应体）：永久停报
+      return;
+    }
     announceStarted = true;
-    announceTab(); // 启动即报一次
     setInterval(announceTab, 30_000); // relay 侧 60s TTL 靠心跳续命
   }
   async function announceTab() {
-    if (mcpAnnounceDead) return;
+    if (mcpAnnounceDead) return null;
+    lastAnnounceAt = Date.now();
     try {
-      await api("/tabs/announce", {
+      return await api("/tabs/announce", {
         method: "POST",
         body: JSON.stringify({
           tabKey,
@@ -3340,6 +3792,7 @@ ${assetScripts}
       });
     } catch (e) {
       if (/MCP 模式未开启|HTTP 404/.test(String(e?.message ?? e))) mcpAnnounceDead = true;
+      return null;
     }
   }
 
@@ -3366,33 +3819,28 @@ ${assetScripts}
     pollLoop(savedTask);
   } else {
     setStatus("空闲");
-    void claimTabTask(); // 异步认领不阻塞启动（SSE 推流连接先跑起来）
+    void claimTabTask(); // 异步认领不阻塞启动
   }
-  if (transportPoll) {
-    // data-transport="poll" 钉死轮询（0.9.22）：直接进兜底态——任务快照走 /task/:id/poll、孤儿卡走挂起式
-    // /ask/poll，SSE 通道全程禁用（streamEnsure 入口守卫保证后续 visibility/探测也不会发请求）
-    sseBlocked = true;
-    startPollFallback();
-    setStatus("轮询模式（实时通道已禁用）"); // 状态栏提示一次：与自动兜底的文案区分，明确是接入方钉死
-  } else {
-    streamEnsure(); // SSE 推流连接（0.9.1）：孤儿卡/任务事件/命令全走推送，空闲期零请求（失败静默退避重连）
-  }
-  // MCP 标签页心跳不再无条件启动（0.9.14）：等 /stream ready 帧的 mcpEnabled=true 才开（setAnnounceEnabled）
+  void announceBoot(); // MCP 标签页心跳：挂载时探测一次，开启才续 30s 心跳（未开启稳态零请求）
   // 登记簿拉取已移到抽屉打开时（0.9.9）：启动链只剩 by-tab 认领，整页导航不再每次多打两个 registry 请求
-  // 可见性联动（0.9.0）：可见即连 WS（重连后按断点续传自愈状态）；后台且无跟随任务即断连（零套接字零流量）。
-  // 另保留 3s 防抖 loadSession 对账：仅 pollLoop 已死（降级/被接管后无等待者）时才整轮重载，活循环由推送重连自愈
+  // 可见性联动：保留 3s 防抖对账——仅 pollLoop 已死（降级/被接管后无存活循环）时才重入 pollLoop
   let wakeAt = 0;
-  document.addEventListener("visibilitychange", () => {
-    streamSyncVisibility();
-    if (document.visibilityState !== "visible") return;
-    if (announceStarted) announceTab(); // 回前台补一次心跳：后台标签页 setInterval 被节流，TTL 可能已过期
+  // 唤醒对账（0.9.45）：熄屏/睡眠期间网络断开，醒来后标签页往往仍是可见态——visibilitychange 不触发，
+  // 只有 focus/online 事件；此前无人重拉会话，长轮询循环已被断连降级杀掉后面板就「回来不动了」。
+  // 三个信号（回前台/窗口聚焦/网络恢复）统一走这里：补 MCP 心跳、认领本页任务（MCP attach 跟随，
+  // 原 task-offer 推送通道已删）、循环已死则凭断点重入 pollLoop 增量续接（404 由 reconSid 管线静默转
+  // history 重挂），会话即恢复
+  function wakeReconcile() {
+    // 补 MCP 心跳仅在陈旧时（>45s 未报，= 心跳 interval 被睡眠冻结、relay 60s TTL 已险）：日常聚焦零额外请求
+    if (announceStarted && Date.now() - lastAnnounceAt > 45_000) announceTab();
     if (Date.now() - wakeAt < 3000) return;
     wakeAt = Date.now();
-    // 「循环已死」判定（0.9.42 修正）：兜底轮询模式下 snapWaiters 恒空（等待者只来自 SSE 通道），
-    // 旧判据 !snapWaiters.has(t) 恒真 → 每次回前台都 loadSession → stopRunningTurn 把执行中回合停掉
-    // （用户实测「切页面后任务自己停了」）。改用 liveLoopTask 真实存活标记，SSE 等待者判据保留兼容
+    // MCP browser_attach 建的轻量任务：本页空闲才认领跟随（原 task-offer 通道已随 SSE 删除，
+    // 回前台认领是零稳态成本的替代——/task/by-tab 一条请求，无任务即空闲返回）
+    if (!sessionStorage.getItem("dshAiTask")) void claimTabTask();
+    // 「循环已死」判定（0.9.42 修正）：以 liveLoopTask 真实存活标记为准（SSE 等待者判据已随通道删除）
     const t = Number(sessionStorage.getItem("dshAiTask")) || 0;
-    if (t && t !== liveLoopTask && !snapWaiters.has(t) && activeTaskId === t) {
+    if (t && t !== liveLoopTask && activeTaskId === t) {
       // 轻量对账（0.9.44）：空闲期回前台不再 loadSession 全量拉 history，改重入标准 pollLoop——
       // 首拍 after=lastSeq 纯增量：无新事件则 25s 空拍带回 done 后照「done 即停拍」归零；
       // DSH web 侧续聊有新事件直接增量渲染；web 侧回合还在跑则循环持续接管（browser 命令照常
@@ -3402,5 +3850,11 @@ ${assetScripts}
         activeSessionId || (loadSessionList().find((x) => x.taskId === t) || {}).sessionId || "";
       if (sid) void pollLoop(t, lastSeqByTask.get(t) || 0, sid);
     }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return; // 后台无需动作：挂起 poll 由服务端保持，回前台对账自愈
+    wakeReconcile();
   });
+  window.addEventListener("focus", wakeReconcile); // 睡眠/熄屏醒来标签页仍可见时不触发 visibilitychange，靠焦点回归兜底
+  window.addEventListener("online", wakeReconcile); // 网络恢复（如 Wi-Fi 重连）先于用户操作自愈，不等点击
 } // mountPanel

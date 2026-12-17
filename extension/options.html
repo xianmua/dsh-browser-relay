@@ -89,9 +89,10 @@
     </div>
     <div class="field">
       <label for="aiLevel"
-        >智能等级（L4 默认；L2 本页面读写禁导航，L3 可同域含子域导航，L5 开放 DSH 全量+浏览器全量）</label
+        >智能等级（L4 默认；L0 纯 DSH 不触碰页面，L1 仅问答，L2 本页面读写禁导航，L3 可同域含子域导航，L5 开放 DSH 全量+浏览器全量）</label
       >
       <select id="aiLevel">
+        <option value="dshonly">L0：纯 DSH（不触碰页面）</option>
         <option value="none">L1：仅问答（不触碰页面）</option>
         <option value="page">L2：本页面读写（禁导航）</option>
         <option value="site">L3：站内浏览（同域含子域可导航）</option>

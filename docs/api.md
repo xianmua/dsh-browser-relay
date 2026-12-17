@@ -1,6 +1,6 @@
 # dsh-browser-relay 接口文档
 
- relay 的 HTTP 接口手册（对应版本 0.9.0+）。默认端口 `127.0.0.1:9916`，由 DSH web 进程承载。
+ relay 的 HTTP 接口手册（对应版本 0.10.13）。默认端口 `127.0.0.1:9916`，由 DSH web 进程承载。
 
 ## 鉴权
 
@@ -46,41 +46,23 @@
 
 `{ "text": "…", "sessionId": "session-xxx" }`；taskId 与 sessionId 必须配对（防 relay 重启后编号错位取错会话）。
 
-### GET /task/:id/poll —— 长轮询事件流（deprecated-for-panel）
+### GET /task/:id/poll —— 长轮询事件流（面板唯一实时通道）
 
-> **0.9.0 起面板已改走 `/stream` 推送，此端点仅供外部 API 消费者，行为保持不变。**
+> **0.10.13 起 SSE 推送通道（`/stream`）整体删除，poll 是唯一实时通道**；面板默认即纯长轮询（空闲期 0 请求、执行期 1 条挂起拍）。
 
-查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）。
+查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）、`frames=1`（stream 模拟形态）。
 
-返回任务状态 + `after` 之后的全量事件（回复文本、工具活动、提问卡、审批请求）；挂起等待新事件（上限 25s），快照形状与 SSE `snapshot` 消息完全一致。
+返回任务状态 + `after` 之后的全量事件；挂起等待新事件（上限 25s），响应即任务快照本体。
 
-### GET /stream —— SSE 推送通道（0.9.1+；0.9.0 曾为 WebSocket `/ws`，因业务代理链普遍剥 Upgrade 头已废弃）
+**`frames=1` 帧形态（0.10.6）**：poll 就是 stream 的分批读取，一比一还原 DSH SSE——响应 `{seq, events}`，`seq` 为 journal 流位置（续传游标），`events[]` 每个元素与 DSH SSE 帧逐字段一致：`{type, seq, time, data, ignorable?, surfaceOp?, sourceEventSeqs?}`，**seq 即 DSH journal seq（与 DSH SSE 同一 seq 空间，`after` 续传语义同 Last-Event-ID）**。只含 journal 原件——relay 合成通知（任务已提交/已停止等，DSH 流里本不存在）不进此形态；回合状态从 `turn/start|end` 帧自行折叠。免 `tab` 校验；空闲期挂起等新帧（25s 超时兜底返回，可能为空数组）。
 
-面板全部轮询（`/ask/poll` 心跳 + `/task/poll` 长轮询）由此单条 SSE 连接多路复用替代。普通 HTTP 流式响应（`text/event-stream`，响应带 `X-Accel-Buffering: no` 防 nginx 代理缓冲），**与现有 API 走完全相同的代理路径，业务代理零配置兼容**（0.9.0 的 WS 因代理剥 Upgrade 头 wss 握手 404 而废弃）。
-
-**鉴权**：与所有其他端点同一条 guard 通路——`authorization: Bearer <token>` 头（token 留空 = 代理鉴权模式，凭据由业务代理注入，前端不暴露口令）。无鉴权返回 401。
-
-**下行帧**（SSE，`event: <type>` + `data: <json>`；每 15s 一条 `: ping` 注释行保活）：
-
-| type | 载荷 | 说明 |
-|---|---|---|
-| `ready` | `{clientId, version}` | 连接建立即发；`clientId` 用于上行订阅关联本连接 |
-| `snapshot` | `{taskId, status, statusText, chat, question, approval, usage, seq, events[], command}` | 任务快照（形状与 `/task/:id/poll` 响应一致）；事件/命令/提问/审批任一变化即推 |
-| `asks` | `{question, approval}` | 孤儿卡快照（形状与 `/ask/poll` 响应一致）；连接建立即重放，池内任一增删即广播 |
-
-**上行**（SSE 单向下行，控制走无状态 HTTP）：
-
-| 方法 | 路径 | 载荷 | 说明 |
-|---|---|---|---|
-| POST | `/stream/sub` | `{clientId, taskId, after}` | 订阅任务推送；服务端经该连接的 SSE 流补发 `after` 之后全量快照（断点续传，重连不丢事件）+ 当前孤儿卡快照。clientId 不存在返回 404（客户端重连后 ready 续订自愈） |
-
-**重连**：客户端断连按指数退避重连（500ms×2ⁿ 封顶 10s），重连收到 `ready` 后重新订阅即完成状态自愈。后台标签页主动断流（零套接字零流量），切回可见即重连。上限：同 token 最多 16 条并发连接（超出 429）。
+**events 事件形状（0.10.0 破坏性变更）**：`events[]` 为 DSH SSE 同构信封数组 `{seq, type, time, data, js?, surfaceOp?, sourceEventSeqs?}`——type 与 DSH journal/SSE 完全一致（`user/message`、`assistant/message`、`system/message`、`tool/call`、`tool/result`、`todo/write`、`command/run|done`、`deliverables/presented`、`llm/retry` 等）。0.9.x 的 legacy 行（`{text, user?}`/`{text, md?}`）与 `native[]` 双轨字段已删除；relay 合成通知借用 DSH 真实类型（通知=system/message、命令进度=tool/call+tool/result、用户回显=user/message），poll 里的 type 与 DSH 通信 100% 同一词汇表。
 
 ### GET /task/:id/history —— 历史回放 / 会话切换
 
 查询参数：`sessionId`（必填）、`tab`。
 
-返回全量事件供面板回放；relay 重启后内存清空时凭 sessionId 自动重挂 DSH 会话（resolveAgent 拉起 + 历史事件回填）；重挂失败返回 **404**「会话不存在或已被 DSH 清理」（面板收到后自动从列表移除死条目，0.8.13）。
+返回全量事件（0.10.0 起同 poll 口径：DSH SSE 同构信封数组）供面板回放；relay 重启后内存清空时凭 sessionId 自动重挂 DSH 会话（resolveAgent 拉起 + 历史事件回填）；重挂失败返回 **404**「会话不存在或已被 DSH 清理」（面板收到后自动从列表移除死条目，0.8.13）。
 
 ### POST /task/:id/command —— 浏览器命令下发
 
@@ -114,7 +96,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 | POST | `/tabs/announce` | 面板标签页心跳 `{tabKey, url, title}`：`browser_list_tabs` 数据源，60s TTL（面板 30s 心跳续命） |
 
 - 工具清单：`browser_list_tabs` / `browser_attach`（会话管理，必在）+ 桥接工具（`mcp.tools:"safe"` 默认 6 个页面操作；`"all"` 追加 execute_js/batch/navigate；tools/call 侧二次强制校验，绕过清单直接调用同样拒绝）。
-- 会话模型：`initialize` 只建 MCP 会话（内存态）；首次 `browser_attach` 才建轻量任务绑定标签页（经 SSE `task-offer` 通知本页面板跟随执行）；30 分钟无 tools/call 且无挂起命令自动回收。
+- 会话模型：`initialize` 只建 MCP 会话（内存态）；首次 `browser_attach` 才建轻量任务绑定标签页（面板回前台/聚焦对账时经 `/task/by-tab` 认领跟随；task-offer 实时推送已随 SSE 通道删除）；30 分钟无 tools/call 且无挂起命令自动回收。
 - 会话校验：`initialize` 之后的所有请求必须携带有效 `mcp-session-id` 头，否则 404。
 
 ## 会话登记簿（0.8.12+）
@@ -130,7 +112,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/ask/poll` | **deprecated-for-panel（0.9.0 起面板改走 `/stream` 推送，此端点仅供外部调用者）**：短轮询页面级提问/审批快照，无待答内容时立即返回 `{"question":null,"approval":null}`；调用方须自带 ≥3s 节流，禁止「返回即重发」 |
+| GET | `/ask/poll` | 页面级提问/审批快照轮询（无待答内容时挂起最长 25s，立即返回 `{"question":null,"approval":null}` 形快照；面板 0.10.x 起不再调用此端点——孤儿卡随砍，仅供外部 API 消费者）；调用方须自带 ≥3s 节流，禁止「返回即重发」 |
 | POST | `/ask/answer` | 回答页面提问 |
 | POST | `/ask/approval` | 页面审批结果 |
 

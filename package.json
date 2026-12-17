@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-relay",
-  "version": "0.9.44",
+  "version": "0.10.29",
   "description": "DSH 与浏览器之间的通信桥：扩展任务经此在 DSH 创建会话执行，页面操作经 browser_* 工具桥接回扩展",
   "license": "MIT",
   "type": "module",
@@ -29,13 +29,12 @@
     "extension/",
     "cordis.bundle.yml",
     "README.md",
-    "CHANGELOG.md",
     "LICENSE",
     "docs/",
     "index.html"
   ],
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
     "prepublishOnly": "npm run build"
   },

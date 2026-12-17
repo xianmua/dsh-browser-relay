@@ -2,9 +2,208 @@
 
 各版本变更摘要（新版本在上）。安装与使用说明见 [README.md](README.md)。
 
+## 版本 0.10.29 变更摘要（2026-12-16）🎥 执行中观感：占位行全程不灭 + 已完成工具行即时隐藏 + 幽灵折叠条修复
+
+1. **「🤿 深度求索中」占位行全程压在流末尾**（用户反馈「执行的时候都不要灭，放到后面来，避免用户说页面卡死」）：原实现任一新过程行（思考块/工具行/系统行）落地都会移除占位行，长工具执行（如 browser_* 超时重试 5 分钟）期间流末无任何动态指示，观感像卡死。改 `parkLiveLine` 机制——每个新行 append 后把占位行重新压到流末尾续跳，直到回合终态才清；新任务路径此前漏起占位行（仅续聊有），一并补上。
+2. **已完成的工具行执行中即时隐藏**（同轮反馈「过程中『已完成』的不要展示」）：`tool/result` 成功后该行加 `done-hide`（display:none）——执行中流里只保留「运行中」行与占位行，不再「browser_scroll · 已完成」逐条刷屏；回合结束 `collapseProcess` 收进折叠条时恢复显示，展开可见全量过程（状态字正确为「· 已完成」）。出错行保持红字常驻。
+3. **修复「已完成（1 步）」幽灵折叠条**（每次新任务必现）：执行中到达的 user/message（本回合回显气泡、DSH 注入系统提示词/后台作业通知）会触发无条件 `collapseProcess()`，把当前回合刚落的过程行提前折成幽灵条插在气泡上方。加 `isRunning` 运行态镜像守卫——回合执行中不收场，回合结束照旧收。
+4. **审批策略变更回执不再渲染**（用户截图反馈「这个不要行不行」）：用户切换审批模式时 DSH 往会话注入 role=user 合成消息（「The user changed the approval policy from … to …」），黑名单漏判被画成黑底用户气泡。列入合成消息特例③且整条不渲染（连灰行都不要，纯 UI 状态回执非对话内容）。
+5. **修复 poll 响应被浏览器缓存导致的 410 死循环**（用户截图实锤：`result` 410 与 `poll?after=5` 200 (disk cache) 每 ~150ms 交替刷屏不止）：relay JSON 响应（http.js `json()`）原不带 `cache-control`，GET 长轮询同 URL（`after` 游标不前进时）被浏览器启发式缓存——缓存的旧快照里还带着当时未结算的 command，面板反复执行/回传已作废命令 → 410 → 再命中缓存 → 死循环。双保险修复：relay 所有 JSON 响应加 `cache-control: no-store`；面板 `api()` fetch 加 `cache:"no-store"`（面板单独升级即可断循环，无需等 relay 重启）。
+6. 回归验证（Playwright t39/t35/t39c）：mid-run 探针 `{hasLive:true, liveIsLast:true, hiddenN:1, doneVisible:0, procBoxN:0}`（占位行居流末、已完成行隐藏、无幽灵条）；after-done 折叠条「已完成，用时 12 秒（9 步）」含全部工具行且状态字「· 已完成」；t35 交付卡 live+回放无回归；t39c 回放含审批回执的真实会话——回执 0 渲染、真实气泡 6/6 完好。
+
+## 版本 0.10.28 变更摘要（2026-12-16）🛡️ browser_* 执行器失联自愈（远程「连续 4 次调用超时」定案修复）
+
+1. **根因定案**（远程 journal 实锤）：用户「浏览器工具连续 4 次调用超时（每次 120s）」的会话里，超时前所有 browser_* 都在 1~6s 正常返回；从某一刻起执行器**整体失聪**——单会话最长失聪 12 分钟后自愈（面板页回前台）。链路为 relay 下发命令→面板 poll 取件→页面执行→`/task/result` 回传（回传才 settle），失聪=面板 poll 循环停摆，与智能等级无关（L4 只管放行，放行正常）。两个成因都指向面板侧连接僵死：①挂起 poll fetch 被网关静默掐连/冻结后半开，循环永久卡在 await 上，而回前台对账只认「循环已死」（liveLoopTask 仍指向本任务）不会重启；②面板标签页切后台/RDP 最小化遭浏览器冻结，轮询与命令执行整体暂停，回前台恢复。
+2. **面板 poll 看门狗**：挂起 fetch 32s（25s 服务端挂起上限+余量）无响应即 abort，走既有网络错误退避重试——僵尸连接不再卡死循环，冻结恢复后秒级自愈，无需用户切页面触发对账。
+3. **relay 执行器心跳闸**：`dispatchCommand` 前置检查 `task.lastPoll`（正常至少 ~26s 一拍），>45s 无轮询即快速失败并返回可读原因（「面板标签页被后台冻结/RDP 最小化…请切回前台」），模型当场改道或提醒用户，不再白等满 120s×N 次把回合拖成十分钟。
+4. 回归验证：远程网关实测 browser_get_state 全链路 2s 正常（命令 7.6s 下发、结果 8.9s 回传 200）；本地 t35 live+回放交付卡/操作条无回归。
+
+## 版本 0.10.27 变更摘要（2026-12-16）📦 交付卡改产物口径 + 落位回答正下方 + 完成时刻对齐原生（远程实测）
+
+1. **文件卡只列「产物」，不再混入「已编辑」**（用户远程截图反馈「我不要已编辑文件列表，仅需产物文件列表」）：0.10.24 把本回合全部 write/edit 调用都列进文件卡（含「已编辑」前缀）。改口径——仅「本轮新创建」的文件（`meta.operation` 含 create）与显式 present 交付保留；**同路径先创建后编辑 → 按最新动作移出列表**（latest-wins，与原生「产物=created」语义一致）。chip 文案统一 `📄 文件名 +N -N`（去掉「已创建/已编辑」前缀与 📦 图标），增删统计绿色小字。
+2. **文件行从流中段落改为回合尾落位**（同轮反馈「文件列表在对话后面」）：原实现在交付事件到达时即时入流（常插在回答中间段落之间），现缓冲到回合尾 `finalizeTurnEnd` 统一落位——等回答渲染完且 400ms 无新增平铺段后，操作条挂最终回答段、文件行插回答正下方（移除旧操作条/旧文件行再落位，重复收口安全）；live 与刷新回放同一渲染路径。实测远程会话（98 事件/222 事件两例）回放文件行均紧贴最终回答段。
+3. **操作条完成时刻改为回合真实消息时间**（同轮反馈「时间也不对」，远程实测面板 16:04 vs DSH 原生 16:03）：原取挂条瞬间墙钟，晚挂/重放偏差数分钟；0.10.27 先改取回合末事件时间，远程复测发现 turn/end 比最后一条 assistant 消息晚 ~20ms、跨分钟边界会显示成下一分钟——最终取**本回合最后一条 assistant/message 时间**，与原生消息完成时刻精确一致（远程会话回放实测 16:03，与原生完全对齐）。
+4. **文件 chip 观感对齐附件样式**（同轮反馈「文件列表也不好看」）：原渲染为裸蓝色下划线链接，改为灰底描边 pill chip（hover 加深），与输入区附件 chip 同一观感。
+5. 回归验证：本地 Playwright（t35）live+回放产物过滤/落位/时间全过；远程网关（ai-powerequip DSH 0.2.2-rc.1）真实会话两例实锤——「获取当前页面上的客户问题」回放 chips 恰为 journal 里的 create 文件（`vr_matrix.py` + `客户问题_….json`，create 后又被编辑的 `vr_k12l.json` 正确移出）、文件行紧跟回答、完成时刻 16:03 与原生一致。
+
+## 版本 0.10.26 变更摘要（2026-12-16）🎨 过程观感修正：折叠条去灰底 + 思考分段独立成块
+
+1. **执行过程折叠条去灰底**（用户远程截图反馈「过程中的时候那些背景是灰色的」）：`details.proc-box` 原带 `background:#f7f8fa`，执行中默认展开后全部过程内容（思考块/工具行/系统行）都坐在灰底上，DSH 原生折叠条是白底仅有分隔线——去掉背景色，观感对齐原生。
+2. **思考分段独立成块**（同轮反馈「思考不是累计的，要一段段」）：原实现把整回合连续思考全部 append 进同一个 `<details class=think>`（单块滚雪球 + 180px 内滚），现每次思考到达都新建独立「思考」块、一段一段按时间序往下排（默认展开，回合结束随折叠条收起不合并）。实测 live 3~4 段各自独立、回放一致。
+3. 回归验证（Playwright t34）：多段思考任务全链路——审批卡弹出→允许→回合继续→最终回答（条目统计表）正确渲染、折叠条无灰底（computed backgroundColor=transparent）、思考 4 块各 1 段、刷新回放一致、审批卡应答后正确隐藏。
+
+## 版本 0.10.25 变更摘要（2026-12-16）🔍 提问/审批拦截排查留痕（远程弹卡不同步定案用）
+
+1. **「DSH 弹卡、面板无卡」两个必经分支加排查日志**：远程环境（27.0.22.1）实测 DSH 原生弹出提问/权限确认卡而面板无卡，本地同链路复测全通（0.10.23 t32/t33），说明拦截在远程没发生。按 0.9.31 语义只有两种可能：①会话无绑定任务（relay 重启丢内存 Map / 任务>50 懒清理 / MCP 会话回收）→ 放行官方 UI；②远程 relay 版本旧无拦截或事件形状不匹配。现两条拦截器（user-questions/request、approval/request）在「放行」与「接管」时各留一行日志——远程升级本版复现一次，看 relay 控制台：出现「放行…无绑定任务」= 分支①，出现「接管」而面板仍无卡 = 面板侧问题，两者都没有 = 远程 relay 仍是旧版无拦截。
+
+## 版本 0.10.24 变更摘要（2026-12-16）📦 回合文件交付卡（对齐 DSH 原生 produced 文件卡）
+
+1. **write/edit 产出的文件不再「聊完就没影」**：DSH 原生 web 轨迹里每回合结束会在回答下方渲染文件卡（「已编辑 xxx.md +66 -0」），但 journal 里并没有 `deliverables/presented` 事件（实测抓包：模型 `write` 写文件只发 `tool/call`+`tool/result`，原生 UI 是前端从 write/edit 类调用折叠出 produced 文件）——面板此前只渲染显式 present 事件，导致走 relay 聊完后看不到任何文件交付。现照抄原生语义：`tool/result` 带 `meta.path` 的 write/edit 类成功调用（write/edit/multi_edit/str_replace_editor/notebook_edit/apply_patch 等）计入本回合交付，回答落地时在回合正下方渲染文件卡行（按 path 去重 latest-wins，「已创建/已编辑」前缀，meta.diffs 兼容数字字段与 "+66 -0" 字符串形态取增删行数）。
+2. **显式 present 交付并入同一张卡**：`deliverables/presented` 事件不再即时渲染（会被收进折叠条看不见），与 produced 文件合并缓冲到回合尾同一张文件卡行，时序对齐原生「回答下方文件卡」。
+3. **文件卡交互**：图片文件走 `/file` 代理新窗口预览；非图片（relay 代理端仅放行图片）点击复制完整磁盘路径 + 「已复制路径」反馈——与附件文件 chip、file:// 链接的既定交互一致。live 与刷新回放同一渲染路径，多回合按回合各归各卡。
+
+## 版本 0.10.23 变更摘要（2026-12-16）💬 续聊回显气泡回归修复（0.10.21 引入）+ 压缩摘要不再冒泡
+
+1. **续聊/提问卡/审批卡的用户气泡全部消失（0.10.21 回归，win 环境实测发现）**：0.10.21 的合成消息过滤用「白名单 kind=user/panel-task」判定真人，但 relay `pushUserMsg` 共有 4 种 panel 系 kind——续聊回显是 `panel-chat`、提问卡回复是 `question-reply`、审批卡回复是 `approval-reply`，全不在白名单里 → 第 2 回合起用户消息全被降级成灰色系统行、气泡消失，折叠条锚点跟着错位把后续行整段吞进旧条（实测单条折叠条吞 2.1 万字符、步数 45→47→49 持续增长）。修复：改为按 role 判定的黑名单——仅 `role=user` 的 user/message 画气泡（relay 4 种回显与 DSH journal 真人消息 role 都是 user），`role=system`（relay 合成系统消息）、缺 role（journal 落盘的压缩 checkpoint）与 `background job` 前缀（DSH 后台作业通知）降级灰行。
+2. **/compact 压缩摘要不再冒泡成用户气泡**：DSH 压缩 checkpoint 的信封形状 live 与落盘不一致——live 轮询 `data={content,source,role:"user",id}`（role=user 在顶层，与真人无异），journal 落盘却剥成 `data={content}`（实测抓包）。role 判定兜不住 live 形状，补 checkpoint 固定文案前缀识别（`This is an automatically generated checkpoint condensing…`），两种形状都降级灰行。
+
+## 版本 0.10.22 变更摘要（2026-12-16）🔗 file 链接渲染 + 标题层级对齐 DSH
+
+1. **DSH 报告里的本地文件链接恢复可点**：答案中的 `[📎🌐 xxx.xlsx](file:///C:/Users/...)` 此前被 DOMPurify 默认 URI 白名单剥掉 href（不含 `file:` 协议），渲染成不可点的死文本。在 sanitize 配置放行 `file:` 协议后 href 完整保留，链接照常蓝色可点、新标签打开。另因浏览器安全策略禁止 http 页面跳转本地文件（点击会静默无反应），file:// 链接点击改为复制完整磁盘路径（`file:///C:/a/b.xlsx` → `C:\a\b.xlsx`，与附件 chip 交互一致）。
+2. **标题渲染层级对齐 DSH 原生**：此前 CSS 把 h1/h2 压平到 14px 正文大小、h3-h5 无样式，「三、报告文件」「一、用户关注度分档（…）」等标题与正文混作一片。改为按层级递减大字加粗（h1 17px / h2 16px / h3 15px / h4-h5 14px），窄面板内对齐 DSH 原生观感。
+
+## 版本 0.10.21 变更摘要（2026-12-16）🤖 合成用户消息不再画气泡
+
+1. **DSH 后台作业通知不再渲染成用户气泡**：DSH 会往对话注入 user 角色的合成消息（如后台 shell 作业完成通知「background job pwsh-xxx finished…」，喂给 LLM 用），DSH 原生对话页不显示；面板此前照信封画成深色用户气泡，观感像 relay 多发了一条用户消息。修复：user/message 信封按来源过滤——`source.kind=user`（journal 真人消息）与 `panel-task`（relay 提交回显）照常画气泡；其余来源或 `background job ` 前缀降级为灰色系统行，信息不丢。
+
+## 版本 0.10.20 变更摘要（2026-12-16）🧭 运行中不再出「已完成」幽灵条
+
+1. **回合运行中不再出现「已完成，用时 1 秒（1 步）」幽灵折叠条**：新任务路径「已创建 DSH 会话」行先于回显气泡落地，回显触发的收场把它扫进折叠条，且「行前无气泡」兜底取了全局最后一条气泡（= 刚入列的新气泡）——折叠条插在新气泡下面、摘要「已完成」而回合明明在跑（用户实测）。修复：记录本地提交时刻，**刚提交（≤2s）的回显气泡豁免收场**，本回合所有行（含系统行）留待回合终态一起折进折叠条——用时与步数从此真实；回放回声无本地提交时刻，多回合回放折叠不受影响。实测运行中全程零折叠条（30s+ 采样），行数稳定不丢。
+
+## 版本 0.10.19 变更摘要（2026-12-16）📋 工具行一调用一行
+
+1. **工具调用改为一调用一行（对齐 DSH 轨迹）**：journal 里 `tool/call`/`tool/result` 本是逐条独立事件，0.10.12 却把相邻调用合并进单条可展开折叠行（「🔍 已搜索代码，执行了命令，…」），明细藏在展开后的滚动区里，与 DSH 原生轨迹的一条一行不符。改为每个 tool/call 独立平铺行「⊘ read · 描述 · 运行中」，按到达时序与思考行混排；tool/result 回来按 callId 原地改状态「· 已完成」；报错仍走独立红行；原始参数留 title 悬停可查。顺带修合并行时代漏杀「深度求索中」占位行的问题（工具先于思考到达时占位不退场）。
+
+## 版本 0.10.18 变更摘要（2026-12-16）👁️ 过程行默认展开
+
+1. **「思考」与工具明细行默认展开**：此前默认收起只显示 summary，实时过程一眼看不到内容；改为创建即 `open`——执行中思考流与「运行命令 · 描述」明细直接可读，回合结束折进折叠条后随折叠条收起，无叠卷影响。
+
+## 版本 0.10.17 变更摘要（2026-12-16）🧭 占位行归位
+
+1. **「深度求索中」占位行挂到新气泡上面（位置修复）**：续聊提交时占位行先落地（append 在上一回合答案后），回显气泡随后 append 到它下面——空闲提交场景竞态稳定输出「占位行在气泡上方」的错误观感（此前测试恰逢挂起 poll 抢先把气泡画在占位行前，未暴露）。修复：回显气泡入列时把存活的占位行挪到本气泡 me-time 之后，占位行恒在自己回合气泡下方。
+
+## 版本 0.10.16 变更摘要（2026-12-16）🧭 折叠条错位修复
+
+1. **「已完成」折叠条插到新消息下面（错位修复）**：collapseProcess 锚点原取「全局最后一条用户气泡」，而新气泡入列后才会触发收场——上一回合快答、追问紧随其后（或刷新多回合回放）时，旧回合的折叠条被插到新气泡下面，观感即「一发消息就弹个已完成」。锚点改为「第一行过程行之前最近的用户气泡」（= 行所属回合的起点），落位只随行归属、与收场调用时机无关；多回合回放断言每个折叠条均紧跟自己回合气泡。
+2. **「深度求索中」占位行被秒杀（配套修复）**：collapseProcess 的过程行收集过滤器未排除 `.step.live`——续聊提交后占位行刚挂出，user/message 回显（毫秒级到达）触发收场即把它当过程行扫进折叠条，产生「已完成，用时 1 秒（1 步）」的幽灵折叠条（那 1 步就是占位行自己），占位形同虚设。过滤器补排除 `.live`，实测回显后占位行正常计时 → 首个可见事件让位 → 终态收条全时序正确。
+3. **折叠行展开指示符改 chevron 旋转**：原收起 `▸` / 展开 `▾` 两个 10px 浅灰小三角字形肉眼难辨（观感「展开收起同一个 icon」），改为 `❯` 收起朝右、展开旋转 90° 朝下，带 0.15s 过渡，三处折叠行（思考/工具合并行/已完成折叠条）统一。
+4. **`/task/by-tab` 空手认领改回 200 `{taskId:null}`（原 404）**：认领空手是常态（页面加载/回前台每次探测），404 让 DevTools Network 常年飘红误导排障；面板凭 `taskId` 真值判定，200 空载荷与原 404 走同一分支，面板逻辑零改动。
+
+## 版本 0.10.15 变更摘要（2026-12-16）📦 过渡版本（内容并入 0.10.16）
+
+本版本号未对外发布，全部修复内容并入 0.10.16（见上）。
+
+## 版本 0.10.14 变更摘要（2026-12-16）🛡️ 折叠行命令式开关 + 求索占位行
+
+1. **折叠行命令式开关**：宿主页（GitLab 等重前端页面）在 document 级对 click 调 `preventDefault` 会吞掉 `<summary>` 的原生展开/收起——点「思考」「折叠条」只剩焦点框不切换。面板挂载时加捕获级 click 委托，凡点击落在面板内 `<details>` 的 summary 一律 `preventDefault` + 手动翻转 `open`，不再依赖浏览器默认行为。
+2. **「深度求索中」占位行**：续聊提交成功但首个可见内容（思考/工具/回答）未到时，消息流显示原生风格灰蓝动态行「🤿 深度求索中，用时 N 秒 …」每秒原地刷新；任何可见渲染到达即让位，停止/失败由回合终态分支清除。填平「poll 已回复但页面空白」的模型首字延迟体感。
+3. **续聊间距**：用户气泡顶部外边距 4px → 14px，续聊新气泡与上一回合回答拉开呼吸感。
+4. **扩展设置页补 L0 档位**：此前 L0「纯 DSH」只在面板设置抽屉加了下拉项，扩展独立 options 页漏加（仅 L1-L5），补齐。
+5. **测试补充**：断网恢复/刷新全量回放用例（28/29）；执行中切后台回前台对账实测通过。
+
+## 版本 0.10.13 变更摘要（2026-12-16）🚀 SSE 推送通道整体删除 + 折叠条用时修正
+
+三项收紧（面板与 relay 配套发版）：
+
+1. **删除 SSE 推送通道（约 -450 行）**：`lib/apis/stream.js`（StreamHub）与面板全部 SSE 机制（连接/看门狗/退避重连/兜底切换）整体移除，`GET /stream`、`POST /stream/sub|unsub` 端点下线——poll 长轮询是唯一实时通道（0.10.x 起面板本就默认纯轮询，此变更把「保留但默认关闭」的通道彻底砍掉）。配套调整：
+   - 「面板在线」判定回归 `/ask/poll` 心跳单一依据（原 hub 连接判定并集删除）；
+   - MCP `task-offer` 实时推送随通道删除，面板改为回前台/聚焦对账时凭 `/task/by-tab` 认领跟随（零稳态请求）；`tabs/announce` 心跳改为挂载时探测一次——relay 对 MCP 关闭态回 204，面板识别后永久停报（稳态零请求）；
+   - `data-transport` 面板属性保留读取但不再分流（恒纯轮询）。
+2. **折叠条「用时」改 journal 事件时间差**：原实现收条时用 `Date.now() − sessionStorage 起点` 现算，切会话/刷新回放的折叠条全拿上一个直播回合的陈旧起点相减，出现所有回放折叠条显示同一错误时长（如「43 分 29 秒」）。改为回合首末 journal 事件 `time` 差（`user/message` 重置首末），回放/续聊/刷新全路径正确；`turnStartMs` 及其 sessionStorage 持久化删除。
+3. **复制逻辑收敛**：用户气泡与回答操作条两处复制按钮的 clipboard API + execCommand 回退重复实现合并为共享 `copyText`（execCommand 回退保留——内网 http 非安全上下文唯一可用方案）。
+
+## 版本 0.10.12 变更摘要（2026-12-16）🎨 折叠条还原 DSH 原生样式
+
+1. **过程折叠条照 DSH web 原生样式重做**：工具行收敛为「图标 + 短语」（已搜索代码/执行了命令/已完成分析/已调用工具），相邻工具调用合并一行、行内可展开「运行命令 · 描述」明细（原始参数留 title 悬停可查）；思考块收成可展开的「思考」折叠行；tool/result 只渲染附件 chip（缩略图点开新窗口看原图），纯文本结果行不再展示。
+2. **回答操作条去掉「用量(tok)」**：只保留复制 icon 与完成时刻（HH:MM）。
+3. **面板底色改回纯白**：珍珠白渐变 → `#fff`。
+4. **排队与切换竞态修复**：排队消息被吞（lastSent 顺序）、切会话队列泄漏/竞态（先清队列再停回合）。
+5. **docs/api.md 对照 0.10.12 更新**；CHANGELOG.md 移入 docs/、build.mjs 移入 scripts/。
+
+## 版本 0.10.11 变更摘要（2026-12-16）🐛 回答里的产物链接变纯文本
+
+模型回答的产物引用是 md 链接（`文件本体仍在：[demo.pptx](<C:\Users\deren\demo.pptx>)`），DSH 渲染核心对非 http 链接只输出纯文本占位——面板里「demo.pptx」不可点。两项修复：
+
+1. **面板**：`prewriteMdImages` 正则 `!` 改可选，图片与链接一遍统一改写（本地路径 → `/file` 绝对地址，http 外链保持原样）；渲染后改写产物链接统一 `target=_blank`（面板是独立文档，当前页跳转会替换掉整个面板）。
+2. **relay `/file`**：扩展名白名单新增文档类（pptx/ppt/docx/doc/xlsx/xls/pdf/zip/csv/mp4/mp3）——产物链接点开即下载；非图片一律 `content-disposition: attachment`。源码/配置/数据类扩展仍不放，脱敏边界不松。
+
+## 版本 0.10.10 变更摘要（2026-12-16）🐛 尖括号图片剥壳失效（0.10.9 面板修复自身的正则 bug）
+
+`prewriteMdImages` 的捕获正则 `<?([^()\s]+)>?`：贪婪 `[^()\s]+` 把**右尖括号**吃进 src、`<?` 先吃掉左尖括号，导致 0.10.9 新加的剥壳检查（`/^<...>$/`）永远不命中——尾部 `>` 照旧被编码进 `p` 参数，`/file` 的附件库路径正则（`$` 钉死 hex 结尾）匹配失败 403，回答内联图仍显示斜体 alt 占位。量词改惰性 `+?`（`>?` 优先吃右尖括号，node 四形态验证 src 干净），剥壳改为无脑去首尾尖括号兜底。
+
+## 版本 0.10.9 变更摘要（2026-12-16）🐛 回答内联缩略图 403（真环境必修）
+
+模型回答里的内联缩略图是 DSH 附件库绝对路径（`C:\Users\deren\.dsh\attachments\v1\objects\<2hex>\<64hex>`，内容寻址 blob **无扩展名**）且用尖括号 md 形式 `![alt](<...>)`：
+
+1. **`/file` 403「仅允许读取图片文件」**：扩展名白名单拦住无扩展名对象路径。现按路径形状识别 DSH 附件库对象（正则钉死无穿越空间），整读魔数嗅探只放行图片，不受工作区越界防护约束（不属于任何工作区）。
+2. **面板尖括号路径编码污染**：`prewriteMdImages` 把 `<` `>` 一起编进 `p` 参数（`p=%3CC%3A...%3E`），服务端按原路径找不到文件。现剥掉尖括号再解析。
+
+## 版本 0.10.8 变更摘要（2026-12-16）🐛 附件代理打不开图片（真环境必修）
+
+1. **`/attachment` 400「非法 attachmentId」**：正则只认裸 64 位 hex（0.9.48 假设），而 0.10 单轨后 journal 原件的 attachmentId 是 `sha256:<hex>` 带前缀——面板点附件 chip 全部 400，缩略图永远打不开。现允许带前缀/裸 hex 两种，ref 按 journal 原样透传（DSH SDK 校验要带前缀原样，裸 hex 报 "Attachment reference is invalid"；存储对象文件名是剥前缀的纯 hex，`attachments/v1/objects/<前2位>/<hex>` 实测确认）。
+
+## 版本 0.10.7 变更摘要（2026-12-16）📐 面板报错行与附件 chip 可读性
+
+1. **工具报错行带工具名与完整原因**：面板此前只显示 error 对象的 code（如「工具出错： SANDBOX_INVALID_TEMP_ROOT」），看不出谁错、为什么。现在 tool/call 登记 callId→工具名，报错行标注归属工具（「工具出错（pwsh）：」）；原因优先取 tool/result content 首个 text 块的完整描述（DSH 把真正的原因写在 content，error 对象只有 name/code），剥掉 `Error:` 前缀取首行。
+2. **多图 chip 按相邻 text 块命名**：office_render 等工具产出多图时 attachment 常无 name，4 张 chip 全叫「图片」分不清。现在按相邻 text 块的 `Page N: ...` 命名（chip 标「Page 1…4」），无 Page 信息时序号兜底（图片1/图片2…），attachment 自带 name 时仍优先。
+
+## 版本 0.10.6 变更摘要（2026-12-16）📐 frames 一比一还原
+
+1. **frames 帧与 DSH SSE 逐字段一比一**：帧 `seq` 改为 **DSH journal seq**（此前是 relay 本地自增 seq，journal seq 藏在 `js` 字段）——帧形状收敛为 SDK 信封原集 `{type, seq, time, data, ignorable?, surfaceOp?, sourceEventSeqs?}`，relay 私有字段零外露，`after` 续传游标与 DSH SSE 的 Last-Event-ID 同一 seq 空间；顶层 `seq` 即 journal 流位置。
+2. **frames 只含 journal 原件**：relay 合成事件（「任务已提交/已停止」system/message、续聊回显 user/message、命令进度 tool/call|result——DSH 流里本不存在的内容）不进 frames 形态，保证帧流与 DSH SSE 事件集合一致；合成通知仍走完整快照（面板/扩展用）。
+3. **挂起语义对齐 SSE**：frames 形态只认 journal 新帧唤醒（`cursor > after`）——chat 空闲/待答卡不再秒回空帧，防消费者空闲期热轮询；25s 超时兜底返回（可能为空数组，DSH SSE 空闲时同样不推）。
+
+## 版本 0.10.4/0.10.5 变更摘要（2026-12-16）📐 poll 帧形态
+
+1. **poll 新增 `frames=1`：poll 就是 stream 的分批读取**——项目因 SSE CORS 限制只能走长轮询（EventSource 带不了 Bearer 头也不能强制业务系统开放）。`GET /task/:id/poll?after=N&frames=1` 响应为 `{seq, events}`：`events[]` 每个元素就是 DSH SSE 流里的一个 JSON 帧，外层零元信息——回合状态由消费端从 `turn/start|end` 帧自行折叠（与 SDK 消费者同口径）。frames 形态免 `tab` 校验（外部消费者无标签页概念）；面板/扩展不传 frames 仍走完整快照（status/question/approval/command 是面板与执行器协议，本就不在流里）。0.10.5 为措辞校准（不称「模拟」），行为与 0.10.4 一致。
+
 ## 发布
 
 正式版本发布在 GitHub Releases：<https://github.com/xianmua/dsh-browser-relay/releases>（含 relay tgz 与浏览器扩展 zip，网页直接下载）。
+
+## 版本 0.10.3 变更摘要（2026-12-15）🐛 真实环境修复
+
+1. **修 tool/result 同构对象结果整条不渲染（缩略图/文本全丢）**：面板 `renderEnvelope` 的 tool/result 分支只认 `nd.message` 为字符串的 relay 合成结果——真实 DSH journal 里它是对象（`{role:"tool", content:[...]}`），落入空分支被静默丢弃，后果：office_render/read_image 等工具产出的文本与图片附件块（pptx 缩略图）在面板全程不可见，只剩报错红行与最终文字回答（DSH 原生 UI 一切正常，对比悬殊）。修复：对象结果按同构信封消费——text 块走 proc md 管线，image/file 附件块复用统一 chip 渲染（图片点开新窗口看原图，文件走 /attachment 代理下载）；对象 error 展示优先 message/code/name 而非裸 JSON。mock E2E 的 tool/result 此前全是字符串形状，测不出该回归——mock-relay4 已补同构对象+附件块用例与断言。
+
+## 版本 0.10.2 变更摘要（2026-12-15）🐛 真实环境修复 + 快照精简
+
+1. **修插件激活失败（TDZ）**：`McpGateway` 构造被放在 `pushSys` 等合成便捷函数声明之前，`const` 暂时性死区在插件 apply 阶段抛 `ReferenceError: Cannot access 'pushSys' before initialization`，relay 激活失败（`1 entry did not activate`）。构造移至便捷函数声明之后。
+2. **修 journal 事件全丢（会话扫描器只读变异）**：`watchSessionEvents` 扫描循环对 DSH journal 事件对象原地回填 `ev.js = task.cursor`——事件只读时每拍在首个事件上抛 TypeError 且被静默 catch 吞掉，游标卡死，后果：回答/turn/工具调用事件全不进 events、usage 恒 0、面板只见「任务已提交」无下文。改为浅拷贝回填（`{ ...ev, js }`），回放路径（reattach）同修；扫描异常不再静默（每任务留痕一次日志）。0.9.x 不踩坑是因旧代码不回填 js（`j:1` 另建包装对象）——0.10.0 单轨重构引入的回归，mock E2E 未能覆盖（mock 事件数组非只读）。
+3. **修续聊 500（裸调 pushUserMsg）**：messageRoute 内 `pushUserMsg(...)` 漏 `env.` 前缀（模块内无此标识符），续聊必抛 `ReferenceError: pushUserMsg is not defined` 返回 500。改 `env.pushUserMsg(...)`。
+4. **poll 快照再精简**：删 `type`（running/done 可由 status 推导）、`durationMs`（回合耗时由面板本地计时驱动）、`chat`（不变式：`status==="chat"` 当且仅当 `task.chat===true`，消费者从 status 推导）；`/task/by-tab` 认领响应同步删 `chat`。快照收敛为 10 字段：`taskId/sessionId/status/statusText/question/approval/usage/seq/events/command`。
+
+## 版本 0.10.0 变更摘要（2026-12-15）⚠️ 破坏性重构
+
+1. **poll/events 单轨化：删除 native 双轨与 legacy 行，events 即 DSH SSE 同构信封**：0.9.48 引入的 `native[]` 双轨（同内容 events+native 两份）与 0.8 时代的 legacy 行（`{text,user?}`/`{text,md?}`）全部删除。`task.events` / 快照 `events[]` / `history` 回放统一为 DSH SSE 同构信封数组 `{seq, type, time, data, js?, surfaceOp?, sourceEventSeqs?}`——type 与 DSH journal/SSE 100% 同一词汇表（NATIVE_TYPES 白名单 19+1 种），`after` 游标同一 seq 空间，外部消费者不再需要理解两套结构。旧 relay 与旧面板互不兼容（配套发版）。
+2. **relay 合成事件借用 DSH 真实类型**：通知行 → `system/message`（`data.message.source.kind:"relay"`）；页面命令桥/MCP 工具调用进度 → `tool/call` + `tool/result` 信封配对（resultRoute 回传时补发 result）；续聊/提问回答/审批决定的用户回显 → `user/message`。删 pushEvent/pushFinalReply 及 7 处 journal 派生双发，relay 不再造私有 type。
+3. **防双发窗口改旁路字段**：同文本防双发（DUP_SEND_MS=5000）原靠扫描 events 找最近用户消息，重构后改为 `task.lastUserEcho = {text, at}`（pushUserMsg 维护，cancelRoute 置空解除窗口），createTask/message 两处守卫语义不变。
+4. **面板单轨消费**：pollLoop 与 replayEvents（taskGone 重挂/会话切换）共用同一 `renderEnvelope` 分发——`system/message` 灰行、`assistant/message` reasoning 进思考块/text 进回合交付缓冲、`tool/call|result` 过程行、`todo/write` 清单卡、`command/run|done` 横幅、`llm/retry*` 重试行、`deliverables/presented` 交付 chip、`surfaceOp replace` 压缩折叠——回放与 live 渲染路径完全一致，不再有任何 legacy 分支与 j:1 去重。
+5. **文档与 API**：docs/api.md 改写 poll/stream/history 三处事件形状承诺；升版本 0.10.0（package.json + extension/manifest.json）。
+6. 冒烟：`node --check` 与构建通过；本地 headless Chromium E2E 三套全绿——P1 双任务 14 断言（todo latest-wins/命令横幅/重试行/思考块/压缩 replace 折叠）、pptx 图片案例（tool/call+assistant/message 信封驱动，中间图片回答真实加载、echo 行降级过程 md 管线）、审批流程（允许/拒绝/防二次弹卡，mock 事件全部同构信封化）。
+
+## 版本 0.9.49 变更摘要（2026-12-15）
+
+1. **native 白名单扩容（P1，还原 todo/命令/重试/压缩）**：透传白名单新增 11 种 DSH 会话事件——`todo/write`（待办清单快照）、`plan/mode`、`session/title`、`approval/asked|decided|policy`（审批走快照通道，native 仅留档）、`command/run|done`（命令横幅）、`llm/retry|retry-started`（重试提示）、`image/offload`（改写标记）。
+2. **信封补 `surfaceOp`/`sourceEventSeqs`/`js`**：compaction 摘要落在紧随其后的 `user/message` 的 `surfaceOp:{op:'replace',startSeq,endSeq}` 上（DSH journal seq 空间）——relay 原样透传这两个扩展字段，并在采集点回填 `js`（DSH journal seq）进每条 native 信封；面板折叠映射必须用 js（journal seq 与 relay 本地 seq 不是同一空间）。live 扫描与历史回放两条采集路径均回填。
+3. **面板新 type 渲染**：`todo/write` → 清单卡（latest-wins 新卡直接覆盖旧卡，完成数进标题）；`command/run` → 命令横幅行、`command/done` 按 commandId 原地更新结果；`llm/retry*` → 灰色提示行；`session/title`/`image/offload`/`plan/mode`/`approval/*` 不渲染（元数据或已有通道）。
+4. **压缩 replace 折叠**：面板维护 journal seq→已渲染元素登记（jsEls），收到 `surfaceOp:{op:'replace'}` 时删除区间内元素并插入「此前历史已压缩」标记——不实现此折叠，压缩后历史会重复。被替换区间内的回合回答元素（缓冲交付时按其 journal seq 登记）一并折叠，与 DSH 官方压缩语义一致。
+5. 冒烟：`node --check` 与构建通过；headless Chromium E2E（mock relay 双任务场景 17 项断言全过）——todo 卡 latest-wins、命令横幅 run+done 合并、llm 重试提示行、思考块渲染、回合回答交付、压缩标记出现、区间内元素（工具行/结果/思考/回答）折叠移除、区间外（用户气泡/回答/摘要气泡）保留（截图 p1-native-render.png）。
+
+## 版本 0.9.48 变更摘要（2026-12-15）
+
+1. **poll 快照新增 `native[]` 原生事件双轨透传**：relay 把 DSH 会话 journal 里的白名单事件（`user/message`、`assistant/message`、`tool/call`、`tool/result`、`deliverables/presented`、`turn/start|end`、`step/start|end`）按与 DSH 官方 SSE 完全同构的信封 `{type,seq,time,data}` 原样塞进快照新字段 `native`——不做有损压缩，arguments 原始 JSON、content 块数组（reasoning/思考块、结构化附件 attachmentId 引用）、工具 meta 全保留。seq 与 events 共用同一自增计数：poll 的 `after` 游标对两个数组语义统一。旧 events 管线照常生成（外部 API 消费者零感知），传输层不动：仍是纯长轮询 + SSE 推送快照。live 扫描（watchSessionEvents）、历史回放（reattachSession）、面板首条提示与续聊消息全部接入；DSH 内部注入/包裹体噪音（INTERNAL_USER_NOISE、relay 提示词壳、ownRequestIds 本地回显、user-question-reply）同步剔除，回放剥壳还原的原文同步进 native（data 覆写）。
+2. **journal 派生 legacy 行加 `j:1` 标记防双份渲染**：会话事件既进 native 又进 legacy（执行行/DSH 侧气泡/answer md），relay 给这些 legacy 行打 `j:1` 标记；面板 pollLoop 把 `native[]` 与 `events[]` 合并按 seq 归并排序单循环分发——native 可用时跳过 j:1 行（同内容已有无损原件），relay 合成行（notice/流式思考行/提问文本）照旧渲染；旧 relay 无 native 字段时行为与 0.9.47 完全一致（旧面板忽略新字段零感知）。
+3. **面板 native 渲染管线（极大还原 DSH 页面内容）**：`user/message` → 用户气泡（正文 + 结构化附件图形化为链接 chip）；`assistant/message` → reasoning 块进「思考」折叠块、text 块走回合交付缓冲（与 legacy md 同语义，终态定格最终回复）；`tool/call` → 「执行：工具名 参数」过程行；`tool/result` → 错误红字 / 消息走 proc md 管线（工具产出的内联图片如 pptx 预览图真实渲染）；`deliverables/presented` → 交付文件 chip 行；turn/step 边界由快照 statusText/durationMs 驱动不重复渲染。
+4. **新增 GET /attachment 附件字节代理**：native 结构化附件是 attachmentId 引用（非路径非 URL），新端点按事件原件携带的 ref 元数据（mediaType/bytes/宽高/文件名，query 透传拼回完整 ref）经 DSH `ctx.attachments.readImage/readFileStream` 读字节流式返回；图片内联渲染（CSP sandbox 防 SVG XSS）、文件带文件名下载；鉴权与 /file 同款（query token 优先，回退 Bearer）。
+5. 冒烟：`node --check` 与双产物构建通过；headless Chromium E2E——mock relay 下发 native+legacy 双轨快照，断言 native 气泡（含 🖼 附件 chip）、思考折叠块（reasoning 块）、`执行：office_render` 单份、tool/result 内联图片经 /file 真实加载、最终回复 md 单份（j:1 legacy 去重生效）、📦 交付 chip、🖼 附件 chip 点击经 /attachment 代理取图，全部通过（截图 native-render.png）。
+
+## 版本 0.9.47 变更摘要（2026-12-15）
+
+1. **修复「DSH 有图而面板无图」——pptx 等内联图片在面板不展示**：DSH 回合中间的图片回答（如 pptx 预览图 markdown `![第 N 页](<C:\...\slideN.png>)`）被 turnAnswer 缓冲逻辑顶掉丢弃，面板只剩过程行里的 raw 文本。改为：被顶掉的中间 answer 若含内联图片 markdown（含 DSH 的 `[描述]<路径.图片后缀>` 形式），先落为过程步骤走 md 渲染管线（`addStep(…, "proc")`，本地路径经 prewriteMdImages/rewriteLocalImgs 转 `/file` 代理真实出图），过程行保持可折叠；过程行阶段的图片 markdown 也以 md 渲染而非 raw 文本打印。
+2. **修复折叠条内图片不加载**：md 渲染核心输出的 `<img>` 默认 `loading=lazy`，回合终态 collapseProcess 把过程行收进收起态折叠条后视口判定永不满足，图片一直停在 pending（complete=false）。收条与展开（details toggle）时对未完成图片改为 `loading=eager` 并重触发一次加载（DOM 移动打断的加载中断后浏览器不会重发）。
+3. **修复审批卡「选完又弹」**：同一审批（toolName+reason+callId）应答成功后记入 answeredApprovals（容量 50 LRU），事件重放/快照回放时不再重复弹卡；resetTask 时清空。
+4. 冒烟：`node --check` 与双产物构建通过；Windows Edge 159 真实加载扩展 E2E——mock relay 复现 pptx 图片会话事件序列，断言中间图片回答渲染 `<img>` 且经 `/file` 真实加载、`回复：`echo 行保持纯文本、图片步骤归入执行过程折叠条、最终回答 md 正常渲染。
+
+## 版本 0.9.46 变更摘要（2026-12-15）
+
+1. **命令结果回传补网络重试**：面板把 `browser_*` 执行结果 POST /task/result 的 catch 原先吞掉一切失败（注释只考虑了 404/410 竞态），断网瞬间回传的结果会静默丢失，只能等 relay 重投/agent 命令超时兜底（0.9.45 断网续聊实测 browser_get_state 两次 120s 超时降级）。改为：404/410/「已作废/任务不存在」仍静默丢弃；网络类失败按 1s/2s 退避短暂重试 2 次，耗尽仍失败交给 relay 的 pending 命令重投 + cmdCache 去重兜底（至少一次语义），回传失败不阻塞轮询循环。
+2. **唤醒对账瘦身（聚焦零多余请求）**：wakeReconcile 原先每次聚焦/回前台都补发一次 MCP 心跳 POST /tabs/announce。改为陈旧度门槛——距上次心跳 >45s（睡眠冻结 interval、relay 60s TTL 已险）才补报，日常聚焦零额外请求；SSE 健康时 streamEnsure 本就短路零请求，循环存活时也无 poll 请求——重新聚焦仅「循环已死」时才发一次增量 poll 续接会话。
+3. 冒烟：`node --check` 与双产物构建通过。
+
+## 版本 0.9.45 变更摘要（2026-12-15）
+
+1. **修复「熄屏/睡眠回来面板不动了」**：睡眠期间网络断开，醒来后标签页往往仍是可见态——visibilitychange 不触发，只有 focus/online 事件，此前无人重拉会话，长轮询循环被断连降级杀掉后面板就卡死不动。原 visibilitychange 可见分支抽成 `wakeReconcile` 唤醒对账，统一挂 visibilitychange（回前台）+ window focus（焦点回归）+ online（网络恢复）三个信号：立即重连 SSE（poll 钉死模式入口短路）、补 MCP 心跳、循环已死则凭断点重入 pollLoop 增量续接会话。3s 防抖与 liveLoopTask 存活判定沿用 0.9.42/0.9.44 口径不变。
+2. 冒烟：`node --check` 与双产物构建通过，构建产物已含 focus/online 监听。
 
 ## 版本 0.9.44 变更摘要（2026-12-11）
 

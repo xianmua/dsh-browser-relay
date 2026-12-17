@@ -178,7 +178,7 @@ netsh advfirewall firewall add rule name="dsh-browser-relay" dir=in action=allow
 
 ## 版本变更记录
 
-各版本变更摘要见 [CHANGELOG.md](CHANGELOG.md)。
+各版本变更摘要见 [CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## License
 

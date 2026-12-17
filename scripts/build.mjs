@@ -12,12 +12,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { transformModuleCss } from './core/css-transform.mjs'
+import { transformModuleCss } from '../core/css-transform.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const { version } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8'))
+const ROOT = dirname(HERE)
+const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
-spawnSync(process.execPath, [join(HERE, 'core/gen-styles.mjs')], { stdio: 'inherit' })
+spawnSync(process.execPath, [join(ROOT,'core/gen-styles.mjs')], { stdio: 'inherit' })
 
 /** css modules → 默认导出类名映射对象（类名全局重写，样式文本由 styles.generated.js 注入） */
 const cssModulesPlugin = {
@@ -47,7 +48,7 @@ const common = {
   },
   alias: {
     // micromark-extension-math 自带了一份不同版本的 katex，统一到同一份避免双倍体积
-    katex: join(HERE, 'node_modules/katex'),
+    katex: join(ROOT,'node_modules/katex'),
   },
   plugins: [cssModulesPlugin],
   logLevel: 'info',
@@ -56,35 +57,35 @@ const common = {
 // 渲染核心独立产物：esm、自包含，loader.js 运行时动态加载
 await build({
   ...common,
-  entryPoints: [join(HERE, 'core/core-entry.js')],
+  entryPoints: [join(ROOT,'core/core-entry.js')],
   format: 'esm',
-  outfile: join(HERE, 'panel/dsh-md-core.js'),
+  outfile: join(ROOT,'panel/dsh-md-core.js'),
 })
 await build({
   ...common,
-  entryPoints: [join(HERE, 'core/core-entry.js')],
+  entryPoints: [join(ROOT,'core/core-entry.js')],
   format: 'esm',
   define: { ...common.define, __DSHMD_LAZY_LANGS__: 'false' }, // 扩展版每页注入场景，裁懒加载语法
-  outfile: join(HERE, 'extension/core/dsh-md-core.js'),
+  outfile: join(ROOT,'extension/core/dsh-md-core.js'),
 })
 
 await build({
   ...common,
-  entryPoints: [join(HERE, 'web-panel/src/page.js')],
+  entryPoints: [join(ROOT,'web-panel/src/page.js')],
   define: { ...common.define, IS_EXT: 'false' },
   globalName: 'DshAssistant',
-  outfile: join(HERE, 'panel/dsh-assistant.min.js'),
+  outfile: join(ROOT,'panel/dsh-assistant.min.js'),
 })
 
 await build({
   ...common,
-  entryPoints: [join(HERE, 'web-panel/src/ext.js')],
+  entryPoints: [join(ROOT,'web-panel/src/ext.js')],
   define: { ...common.define, IS_EXT: 'true', __DSHMD_LAZY_LANGS__: 'false' }, // content script 每页注入，裁掉懒加载语法控体积
-  outfile: join(HERE, 'extension/content/loader.js'),
+  outfile: join(ROOT,'extension/content/loader.js'),
 })
 
 // 扩展 manifest 版本号自动跟随 package.json（此前 0.7.36~0.7.55 均漏升，Chrome 扩展页一直显示 0.7.35）
-const manifestPath = join(HERE, 'extension/manifest.json')
+const manifestPath = join(ROOT,'extension/manifest.json')
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 if (manifest.version !== version) {
   manifest.version = version

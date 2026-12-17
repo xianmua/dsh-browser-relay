@@ -17,11 +17,11 @@ const out = execSync('npm pack', { cwd: ROOT, encoding: 'utf8' })
 const tgz = out.trim().split('\n').pop().trim() // 最后一行是 tgz 文件名
 
 // 3) 重打扩展 zip（extension/ 内容为 zip 根，排除 dotfiles）
+mkdirSync(DIST, { recursive: true }) // zip 目标目录先建好，fresh clone 无 dist 时 zip 会 I/O 报错
 rmSync(join(DIST, 'extension.zip'), { force: true })
 execSync(`cd extension && zip -rq ../dist/extension.zip . -x ".*"`, { cwd: ROOT, shell: '/bin/bash' })
 
 // 4) tgz 入 dist，并清掉同名旧产物
-mkdirSync(DIST, { recursive: true })
 copyFileSync(join(ROOT, tgz), join(DIST, tgz))
 rmSync(join(ROOT, tgz))
 
