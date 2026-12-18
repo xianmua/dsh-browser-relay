@@ -1,0 +1,1 @@
+var e={id:"v48",label:"v48",relayProxy:{baseURL:"https://ai-powerequip.yuchaiqas.com/v48-dshentry/dshrelay/",token:"766888ef2bd4233e520675392ce44c9f1f9fd0fad0f35a57"},fields:[],capabilities:{pageRead:!0,pageWrite:!0,navigate:!0,history:!0,session:!0,upload:!0}};export{e as default};

@@ -8,10 +8,10 @@
 // 构建前先跑 gen-styles.mjs 生成样式。
 
 import { build } from 'esbuild'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { transformModuleCss } from '../core/css-transform.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -83,6 +83,42 @@ await build({
   define: { ...common.define, IS_EXT: 'true', __DSHMD_LAZY_LANGS__: 'false' }, // content script 每页注入，裁掉懒加载语法控体积
   outfile: join(ROOT,'extension/content/loader.js'),
 })
+
+// 插件适配器：扫描 plugins/<插件目录>/manifest.js，逐个打包成独立 ESM 产物 → panel/plugins/<插件目录>/
+// 页面版面板运行时按脚本所在目录拉取 plugins/manifest.json 并按需动态 import
+const pluginsSrcRoot = join(ROOT,'plugins')
+const pluginsOutRoot = join(ROOT,'panel/plugins')
+rmSync(pluginsOutRoot, { recursive: true, force: true }) // 清理已移除插件的旧产物
+mkdirSync(pluginsOutRoot, { recursive: true })
+const pluginManifest = []
+const pluginDirs = readdirSync(pluginsSrcRoot, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+  .filter((name) => existsSync(join(pluginsSrcRoot, name, 'manifest.js')))
+  .sort()
+for (const dir of pluginDirs) {
+  const srcDir = join(pluginsSrcRoot, dir)
+  const outDir = join(pluginsOutRoot, dir)
+  const { default: adapterManifest } = await import(pathToFileURL(join(srcDir, 'manifest.js')).href)
+  if (!Array.isArray(adapterManifest)) throw new Error(`plugins/${dir}/manifest.js 必须默认导出数组`)
+  mkdirSync(outDir, { recursive: true })
+  for (const a of adapterManifest) {
+    if (!a?.id || !a?.file) throw new Error(`插件清单项非法（plugins/${dir}）：${JSON.stringify(a)}`)
+    pluginManifest.push({
+      id: a.id,
+      label: a.label || a.id,
+      file: `${dir}/${a.file}`,
+      ...(a.relayProxy ? { relayProxy: true } : {}),
+    })
+    await build({
+      ...common,
+      entryPoints: [join(srcDir, a.file)],
+      format: 'esm',
+      outfile: join(outDir, a.file),
+    })
+  }
+}
+writeFileSync(join(pluginsOutRoot, 'manifest.json'), JSON.stringify(pluginManifest, null, 2) + '\n')
 
 // 扩展 manifest 版本号自动跟随 package.json（此前 0.7.36~0.7.55 均漏升，Chrome 扩展页一直显示 0.7.35）
 const manifestPath = join(ROOT,'extension/manifest.json')

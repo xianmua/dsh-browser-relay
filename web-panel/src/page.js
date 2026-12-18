@@ -1,13 +1,22 @@
 // 页面版入口（esbuild --define:IS_EXT=false --global-name=DshAssistant → panel/dsh-assistant.min.js）
 // dialog-hook 先于业务代码执行，尽早接管原生弹窗
 import "../../extension/content/dialog-hook.js";
-import { mountPanel } from "./loader.js";
-export { mountPanel };
+import { mountPanel, onReady, onOpen, onMinimize } from "./loader.js";
+export { mountPanel, onReady, onOpen, onMinimize };
 
-// <script src="…/dsh-assistant.min.js" data-token="…" data-base-url="…" data-workspace="…" data-prompt="…" data-ai-level="…" data-transport="…"> 属性自动挂载（无属性则由宿主手动调 mountPanel）
+// <script src="…/dsh-assistant.min.js" data-token="…" data-base-url="…" data-workspace="…" data-prompt="…" data-ai-level="…" data-transport="…"> 属性自动挂载
+// 面板脚本所在目录始终记录为 PANEL_BASE：渲染核心 / 插件清单 / 适配器都按它解析，与 relay 地址解耦（方式4 自托管不需要 relay）
 const tag = document.currentScript;
-if (tag && (tag.dataset.token || tag.dataset.baseUrl || tag.dataset.workspace || tag.dataset.prompt || tag.dataset.aiLevel || tag.dataset.transport)) {
+const panelBase = (() => {
+  try {
+    return tag?.src ? new URL("./", tag.src).href : "";
+  } catch {
+    return "";
+  }
+})();
+if (tag) {
   const init = {};
+  if (panelBase) init.panelBase = panelBase;
   if (tag.dataset.token) init.apiKey = tag.dataset.token;
   if (tag.dataset.baseUrl) init.baseURL = tag.dataset.baseUrl;
   if (tag.dataset.workspace) init.workspace = tag.dataset.workspace;
@@ -21,5 +30,5 @@ if (tag && (tag.dataset.token || tag.dataset.baseUrl || tag.dataset.workspace ||
   // 页面版封顶 L4：all 钳到 dsh
   const clampedVal = scopeVal === "all" ? "dsh" : scopeVal;
   if (["none", "page", "site", "dsh", "all"].includes(clampedVal)) init.aiLevel = clampedVal;
-  if (Object.keys(init).length) mountPanel(init);
+  mountPanel(init);
 }

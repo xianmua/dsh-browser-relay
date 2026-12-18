@@ -17,19 +17,25 @@ const out = execSync('npm pack', { cwd: ROOT, encoding: 'utf8' })
 const tgz = out.trim().split('\n').pop().trim() // 最后一行是 tgz 文件名
 
 // 3) 重打扩展 zip（extension/ 内容为 zip 根，排除 dotfiles）
+//    并产出方式4 独立静态包（panel/ 内容为 zip 根：面板核心 + 渲染核心 + plugins/）
+const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const standaloneZip = `dsh-panel-standalone-${version}.zip`
 mkdirSync(DIST, { recursive: true }) // zip 目标目录先建好，fresh clone 无 dist 时 zip 会 I/O 报错
 rmSync(join(DIST, 'extension.zip'), { force: true })
+rmSync(join(DIST, standaloneZip), { force: true })
 execSync(`cd extension && zip -rq ../dist/extension.zip . -x ".*"`, { cwd: ROOT, shell: '/bin/bash' })
+execSync(`cd panel && zip -rq ../dist/${standaloneZip} . -x ".*"`, { cwd: ROOT, shell: '/bin/bash' })
 
 // 4) tgz 入 dist，并清掉同名旧产物
 copyFileSync(join(ROOT, tgz), join(DIST, tgz))
 rmSync(join(ROOT, tgz))
 
-// 5) 清理 dist 里更旧版本的 tgz（只留最新一个 tgz + 最新 zip）
-const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+// 5) 清理 dist 里更旧版本的 tgz / standalone zip（只留最新产物）
 for (const f of readdirSync(DIST)) {
   const m = f.match(/^dsh-browser-relay-(\d+\.\d+\.\d+)\.tgz$/)
   if (m && m[1] !== version) rmSync(join(DIST, f))
+  const s = f.match(/^dsh-panel-standalone-(\d+\.\d+\.\d+)\.zip$/)
+  if (s && s[1] !== version) rmSync(join(DIST, f))
 }
 
-console.log(`\n打包完成 → dist/\n  ${tgz}\n  extension.zip`)
+console.log(`\n打包完成 → dist/\n  ${tgz}\n  extension.zip\n  ${standaloneZip}`)
