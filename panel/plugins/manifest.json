@@ -1,0 +1,13 @@
+[
+  {
+    "id": "openai",
+    "label": "兼容 OpenAI",
+    "file": "adapters/openai.js"
+  },
+  {
+    "id": "v48",
+    "label": "v48",
+    "file": "v48/v48.js",
+    "relayProxy": true
+  }
+]

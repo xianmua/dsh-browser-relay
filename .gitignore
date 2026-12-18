@@ -2,6 +2,8 @@ node_modules/
 *.log
 .env*
 .verify-tmp/
+plugins/adapters/
+plugins/v48/
 .trae/
 dist/
 tests/

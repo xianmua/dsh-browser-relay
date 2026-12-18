@@ -5,6 +5,7 @@
 ## 鉴权
 
 - 统一方式：请求头 `authorization: Bearer <token>`
+- 显式凭据优先：请求头 `x-relay-token: <token>` 或非空 `?token=` 存在时以它为准，不一致直接 401（禁止默认）；缺失时才回退 `authorization`。用于反向代理改写 `authorization` 时仍拒绝错误 token；面板请求会同时附带 `x-relay-token`
 - token 为每机一把，存于 `~/.dsh/browser-relay-token`（relay 首次启动自动生成，`crypto.randomBytes(24)` 48 位十六进制）
 - 服务器端 relay 的 token 是服务器上同名文件，与本机不同
 - 例外：静态资源类（面板产物、渲染核心、GenUI 资产）免鉴权；`/file`、`/img`、`/skills` 等下载类端点额外支持 `?token=` 查询参数（便于 `<img src>`/`<script src>` 场景）
@@ -46,9 +47,9 @@
 
 `{ "text": "…", "sessionId": "session-xxx" }`；taskId 与 sessionId 必须配对（防 relay 重启后编号错位取错会话）。
 
-### GET /task/:id/poll —— 长轮询事件流（面板唯一实时通道）
+### GET /task/:id/poll —— 长轮询事件流（兼容/外部 API）
 
-> **0.10.13 起 SSE 推送通道（`/stream`）整体删除，poll 是唯一实时通道**；面板默认即纯长轮询（空闲期 0 请求、执行期 1 条挂起拍）。
+> 面板原生模式自 0.11.29 起直接使用 `GET /task/:id/stream`（SSE，不再调用 poll）；poll 端点完整保留，供外部 API 及 `frames=1` 消费者使用。
 
 查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）、`frames=1`（stream 模拟形态）。
 
@@ -57,6 +58,14 @@
 **`frames=1` 帧形态（0.10.6）**：poll 就是 stream 的分批读取，一比一还原 DSH SSE——响应 `{seq, events}`，`seq` 为 journal 流位置（续传游标），`events[]` 每个元素与 DSH SSE 帧逐字段一致：`{type, seq, time, data, ignorable?, surfaceOp?, sourceEventSeqs?}`，**seq 即 DSH journal seq（与 DSH SSE 同一 seq 空间，`after` 续传语义同 Last-Event-ID）**。只含 journal 原件——relay 合成通知（任务已提交/已停止等，DSH 流里本不存在）不进此形态；回合状态从 `turn/start|end` 帧自行折叠。免 `tab` 校验；空闲期挂起等新帧（25s 超时兜底返回，可能为空数组）。
 
 **events 事件形状（0.10.0 破坏性变更）**：`events[]` 为 DSH SSE 同构信封数组 `{seq, type, time, data, js?, surfaceOp?, sourceEventSeqs?}`——type 与 DSH journal/SSE 完全一致（`user/message`、`assistant/message`、`system/message`、`tool/call`、`tool/result`、`todo/write`、`command/run|done`、`deliverables/presented`、`llm/retry` 等）。0.9.x 的 legacy 行（`{text, user?}`/`{text, md?}`）与 `native[]` 双轨字段已删除；relay 合成通知借用 DSH 真实类型（通知=system/message、命令进度=tool/call+tool/result、用户回显=user/message），poll 里的 type 与 DSH 通信 100% 同一词汇表。
+
+### GET /task/:id/stream —— SSE 逐事件流（0.11.23+，原生模式面板实时通道）
+
+鉴权同 `guard`（`Authorization: Bearer`），`tab` 必须匹配任务 tabKey（不匹配返回 JSON **403**；任务不存在/被清理返回 JSON **404**）。查询参数 `after=<seq>`（上次读到的游标，缺省回退 `Last-Event-ID` 头）。
+
+响应 `text/event-stream`（`cache-control: no-store`、`X-Accel-Buffering: no`）：每 15s 发 `: ping` 注释心跳保活并刷新在线判定。
+
+帧格式：不写 `event:` 行（SSE 默认类型 `message`），每个事件单独一帧 `data: <DSH/标准流信封>`，如 `{"seq":12,"type":"assistant/message","time":…,"data":{…},"stream":{"id":"…","blockType":"text","phase":"delta"}}`；仅在状态/问题卡/审批卡/命令变化时另推一帧精简快照（`events:[]`，其余字段与 `/poll` 快照同构）。连接后先按 `after` 续传事件帧，再补发状态帧。服务端维护本次连接的 events 游标。`/poll` 及 `frames=1` 行为不变。
 
 ### GET /task/:id/history —— 历史回放 / 会话切换
 
@@ -103,7 +112,7 @@ relay → 扩展的命令投递（browser_* 工具调用落地为该通道）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/sessions-registry` | 拉取服务端登记的会话列表 `{ ok, sessions: [{sessionId, taskId, title, ts, …}] }` |
+| GET | `/sessions-registry` | 拉取服务端登记的会话列表 `{ ok, total, sessions: [{sessionId, taskId, title, ts, …}] }`；支持 `?ws=&owner=&limit=&offset=` 过滤/数量截取 |
 | POST | `/sessions-registry` | 上报本机变动 `{ sessions: […], dels: [sessionId…] }`；合并规则：同 sessionId 新 ts 覆盖，dels 无条件剔除**并落墓碑**（30 天内其他端旧列表再同步不会复活；ts 更晚的真实活动仍可重新加入）；上限 100 条（墓碑另计 200 条）；落盘 `~/.dsh/browser-relay/session-registry.json` |
 
 用于跨浏览器/跨机器共享会话入口；只登记入口元数据，对话内容仍实时从 DSH 拉取。旧版 relay 无此端点（404），面板静默降级为本机 localStorage。

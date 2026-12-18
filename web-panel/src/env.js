@@ -6,6 +6,8 @@ export const isExt = typeof chrome !== "undefined" && !!chrome.runtime?.id;
 // 配置覆盖读取：扩展用 chrome.storage（baseURLOverride/tokenOverride 与 options 设置页共用同一组 key，
 // customPrompt/aiLevel 直接存值）；页面版用 localStorage 本机覆盖（同一组 key），无覆盖时回落 script 标签配置
 const PAGE_CFG_KEY = "dsh-assistant-page-cfg";
+const normAdapterSettings = (v) =>
+  v && typeof v === "object" && !Array.isArray(v) ? v : {};
 function pageOverrides() {
   try {
     const o = JSON.parse(localStorage.getItem(PAGE_CFG_KEY) || "{}");
@@ -16,9 +18,11 @@ function pageOverrides() {
       aiLevel: o.aiLevel || "",
       showFx: o.showFx === true,
       workspace: o.workspace || "",
+      adapterId: String(o.adapterId ?? "").trim(),
+      adapterSettings: normAdapterSettings(o.adapterSettings),
     };
   } catch {
-    return { baseURL: "", token: "", customPrompt: "", aiLevel: "", showFx: false, workspace: "" };
+    return { baseURL: "", token: "", customPrompt: "", aiLevel: "", showFx: false, workspace: "", adapterId: "", adapterSettings: {} };
   }
 }
 export async function cfgOverrides() {
@@ -30,6 +34,8 @@ export async function cfgOverrides() {
       aiLevel: "",
       showFx: false,
       workspace: "",
+      adapterId: "",
+      adapterSettings: {},
     });
     return {
       baseURL: String(st.baseURLOverride ?? "").trim(),
@@ -38,13 +44,15 @@ export async function cfgOverrides() {
       aiLevel: st.aiLevel || "",
       showFx: st.showFx === true,
       workspace: st.workspace || "",
+      adapterId: String(st.adapterId ?? "").trim(),
+      adapterSettings: normAdapterSettings(st.adapterSettings),
     };
   }
   return pageOverrides();
 }
 
 // 配置覆盖写入（设置弹层保存）：扩展写 chrome.storage；页面版写 localStorage 本机覆盖
-export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, workspace }) {
+export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, workspace, adapterId, adapterSettings }) {
   const put = {};
   if (baseURL) put.baseURLOverride = baseURL;
   if (token) put.tokenOverride = token;
@@ -52,6 +60,8 @@ export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, w
   if (customPrompt) put.customPrompt = customPrompt;
   put.showFx = showFx === true;
   if (workspace) put.workspace = workspace;
+  if (adapterId) put.adapterId = adapterId;
+  if (adapterSettings !== undefined) put.adapterSettings = normAdapterSettings(adapterSettings);
   if (!isExt) {
     try {
       localStorage.setItem(PAGE_CFG_KEY, JSON.stringify(put));
@@ -80,5 +90,7 @@ export async function cfgClear() {
     "aiLevel",
     "showFx",
     "workspace",
+    "adapterId",
+    "adapterSettings",
   ]);
 }
