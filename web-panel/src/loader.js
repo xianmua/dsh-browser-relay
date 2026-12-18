@@ -1858,6 +1858,9 @@ ${assetScripts}
         }
       }
     } else if (ev.type === "system/message") {
+      // DSH 系统提示词（source.kind=system-prompt，约 6000 字）喂给模型用，DSH 原生对话页不显示：
+      // 整条不渲染（此前被当作灰行折进折叠条，全文可在 DOM 复制；回放旧会话时还多出一条无归属折叠条）
+      if (nd.message?.source?.kind === "system-prompt") return;
       // relay 合成通知行（已创建会话/停止/失败等）：灰色低调行，DSH journal 的 system/message 同款渲染
       const t = textOfBlocks(nd.message?.content ?? nd.content);
       if (t) regJsEl(ev.js, addSysLine(t));
@@ -2755,9 +2758,24 @@ ${assetScripts}
       ?.trim()
       .slice(0, 200);
     addStep(`出错：${e.message}${frame ? `\n↳ ${frame}` : ""}`, true);
-    setStatus(
-      `出错：${e.message}${/fetch|network|Failed/i.test(e.message) ? "（请确认本地 DSH 已启动，127.0.0.1:9916）" : ""}`,
-    );
+    setStatus(`出错：${e.message}${netHint(e.message) ? `（${netHint(e.message)}）` : ""}`);
+  }
+  // 网络类错误的排查提示：relay 在本机才提示「本地 DSH 未启动」；远程部署（域名/局域网）时这句话有误导
+  function netHint(message) {
+    if (!/fetch|network|Failed/i.test(message)) return "";
+    const local = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])([:/]|$)/i.test(relayBase);
+    return local ? "请确认本地 DSH 已启动，127.0.0.1:9916" : "网络或 relay 连接异常，请检查网络后重试";
+  }
+  // 发送失败（请求未到达 relay / 被网关拦截等）：会话本体仍有效，保留绑定（taskId/sessionId/会话模式），
+  // 下一条消息仍走同一会话续聊。此前走 halt() → resetTask() 清掉绑定，下一条消息会新建会话并与旧会话回合混在同一视图
+  function sendFailed(e) {
+    killLiveLine();
+    cancelRequested = false;
+    setRunning(false);
+    setDialogHook("off");
+    const msg = `发送失败：${e.message}`;
+    addStep(msg, true);
+    setStatus(`${msg}（会话已保留，可重新发送${netHint(e.message) ? `；${netHint(e.message)}` : ""}）`);
   }
   // relay 重启会清空内存里的任务记录：面板侧旧 taskId 失效属非致命。
   // DSH 侧会话本体仍在——凭 sessionId 自动重挂即可无损恢复对话；重挂失败才降级解绑（告警黄）引导走历史会话
@@ -3556,7 +3574,7 @@ ${assetScripts}
         }
         // relay 重启清空任务记录： sessionId 仍在，自动重挂会话后重发一次，用户无感
         if (!TASK_GONE_RE.test(String(e?.message ?? e)) || !activeSessionId) {
-          halt(e);
+          sendFailed(e);
           return;
         }
         try {
