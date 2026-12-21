@@ -50,9 +50,9 @@
 
 > **0.10.13 起 SSE 推送通道（`/stream`）整体删除，poll 是唯一实时通道**；面板默认即纯长轮询（空闲期 0 请求、执行期 1 条挂起拍）。
 
-查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）、`frames=1`（stream 模拟形态）。
+查询参数：`after=<seq>`（上次读到的游标）、`sessionId`、`tab`（标签页接管校验）、`frames=1`（stream 模拟形态）、`liveId`/`liveN`（流式瞬态游标，0.11.10，仅快照形态）。
 
-返回任务状态 + `after` 之后的全量事件；挂起等待新事件（上限 25s），响应即任务快照本体。
+返回任务状态 + `after` 之后的全量事件；挂起等待新事件（上限 25s），响应即任务快照本体。执行中且有流式增量时快照额外带 `assistantStream`：`{attemptId, revision, startedAfterSeq, turn, step, nextIndex, frames}`，`frames[]` 为 DSH `assistant-stream` 的 `chunk` 原帧（`{type:"chunk", attemptId, revision, index, time, chunk}`）；客户端回传 `liveId=<attemptId>&liveN=<已应用帧数>` 即只取增量，无游标/换 attempt 返回全量基线。瞬态流不进入 `events`，不改 `seq` 空间；正式 `assistant/message` 落盘后即清除。
 
 **`frames=1` 帧形态（0.10.6）**：poll 就是 stream 的分批读取，一比一还原 DSH SSE——响应 `{seq, events}`，`seq` 为 journal 流位置（续传游标），`events[]` 每个元素与 DSH SSE 帧逐字段一致：`{type, seq, time, data, ignorable?, surfaceOp?, sourceEventSeqs?}`，**seq 即 DSH journal seq（与 DSH SSE 同一 seq 空间，`after` 续传语义同 Last-Event-ID）**。只含 journal 原件——relay 合成通知（任务已提交/已停止等，DSH 流里本不存在）不进此形态；回合状态从 `turn/start|end` 帧自行折叠。免 `tab` 校验；空闲期挂起等新帧（25s 超时兜底返回，可能为空数组）。
 

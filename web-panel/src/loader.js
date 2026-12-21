@@ -309,7 +309,19 @@ export function mountPanel(init = {}) {
       details.think .think-body {
         color: #aaa; font-size: 12px; padding: 0 0 4px 10px;
         max-height: 180px; overflow-y: auto;
+        white-space: normal; word-break: break-word;
       }
+      /* 思考块 markdown（0.11.9）：压回紧凑小字，避免 DSH 正文样式把思考撑成大段 */
+      details.think .think-body p, details.think .think-body ul, details.think .think-body ol,
+      details.think .think-body pre, details.think .think-body table { margin: 4px 0; }
+      details.think .think-body ul, details.think .think-body ol { padding-left: 18px; }
+      details.think .think-body pre { background: #f6f8fa; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
+      details.think .think-body code { background: #f6f8fa; padding: 1px 4px; border-radius: 4px; }
+      details.think .think-body pre code { background: none; padding: 0; }
+      details.think .think-body table { border-collapse: collapse; }
+      details.think .think-body th, details.think .think-body td { border: 1px solid #e5e5e5; padding: 2px 6px; font-size: 11px; text-align: left; }
+      details.think .think-body :where(h1, h2, h3, h4, h5, h6) { font-size: 12px; font-weight: 600; margin: 6px 0 2px; }
+      details.think .think-body .dshmd_MarkdownText_markdown { color: #999; font-size: 12px; line-height: 1.7; }
       /* 原生风格工具合并行：summary「🔍 已搜索代码，执行了命令，…」，展开看每次调用明细 */
       details.tstep { padding: 2px 0; border-bottom: 1px solid #f7f7f7; }
       details.tstep summary {
@@ -1100,6 +1112,8 @@ ${assetScripts}
     jsEls = [];
     lastTodoEl = null;
     cmdEls.clear();
+    clearLiveStream();
+    turnAnswerEl = null;
   }
   // todo/write 清单卡（latest-wins）：整列表快照直接换新卡，完成数进标题
   function addTodoCard(todos) {
@@ -1196,8 +1210,135 @@ ${assetScripts}
     stepsEl.appendChild(liveLine);
     stepsEl.scrollTop = stepsEl.scrollHeight;
   }
+  // 流式瞬态呈现（0.11.10 问题2修复）：DSH assistant-stream 原帧实时渲染思考/正文块，
+  // 正式 assistant/message 落地即清除，由正式渲染接管（markdown 先用 marked 轻量管线同步渲染，避免抢核心）
+  let liveUi = null; // { attemptId, appliedCount, turn, step, blocks: Map<index,{kind,text,rendered,node,body}> }
+  function renderLiveMd(div, text) {
+    try {
+      div.innerHTML = renderMd(text);
+    } catch {
+      div.textContent = text;
+    }
+    rewriteLocalImgs(div).catch(() => {});
+  }
+  function clearLiveStream() {
+    if (!liveUi) return;
+    for (const b of liveUi.blocks.values()) b.node?.remove();
+    liveUi = null;
+  }
+  function ensureLiveBlock(index, kind) {
+    let b = liveUi.blocks.get(index);
+    if (b) return b;
+    if (kind !== "text" && kind !== "reasoning") return null; // tool_use 等块等正式事件渲染，不画空壳
+    b = { kind, text: "", rendered: "", node: null, body: null };
+    liveUi.blocks.set(index, b);
+    let node;
+    if (kind === "reasoning") {
+      node = document.createElement("details");
+      node.className = "think live-block";
+      node.open = true;
+      const sum = document.createElement("summary");
+      sum.textContent = "思考";
+      const body = document.createElement("div");
+      body.className = "think-body";
+      const line = document.createElement("div");
+      body.appendChild(line);
+      node.append(sum, body);
+      b.body = line;
+    } else {
+      node = document.createElement("div");
+      node.className = "step md live-block";
+      b.body = node;
+    }
+    stepsEl.appendChild(node);
+    parkLiveLine();
+    b.node = node;
+    return b;
+  }
+  function applyLiveStream(stream) {
+    if (!stream || !stream.attemptId) {
+      clearLiveStream();
+      return;
+    }
+    const attemptId = String(stream.attemptId);
+    if (!liveUi || liveUi.attemptId !== attemptId) {
+      clearLiveStream();
+      liveUi = { attemptId, appliedCount: 0, turn: stream.turn, step: stream.step, blocks: new Map() };
+    }
+    liveUi.turn = stream.turn;
+    liveUi.step = stream.step;
+    const frames = Array.isArray(stream.frames) ? stream.frames : [];
+    // 服务端按 nextIndex - frames.length 隐含切片起点：与本地游标不一致时按基线重置
+    const from = Number.isInteger(stream.nextIndex) ? stream.nextIndex - frames.length : -1;
+    if (from >= 0 && from !== liveUi.appliedCount) {
+      if (from === 0) {
+        for (const b of liveUi.blocks.values()) b.node?.remove();
+        liveUi.blocks.clear();
+        liveUi.appliedCount = 0;
+      } else {
+        clearLiveStream(); // 非预期切片：下拍重取全量基线
+        return;
+      }
+    }
+    let changed = false;
+    for (const f of frames) {
+      liveUi.appliedCount += 1;
+      const c = f?.chunk;
+      if (!c) continue;
+      if (c.type === "block-start") {
+        const kind = c.blockType === "reasoning" ? "reasoning" : c.blockType === "text" ? "text" : String(c.blockType ?? "");
+        ensureLiveBlock(c.index, kind);
+      } else if (c.type === "text-delta") {
+        const b = ensureLiveBlock(c.index, "text");
+        if (b) {
+          b.text += String(c.text ?? "");
+          changed = true;
+        }
+      } else if (c.type === "reasoning-delta") {
+        const b = ensureLiveBlock(c.index, "reasoning");
+        if (b) {
+          b.text += String(c.text ?? "");
+          changed = true;
+        }
+      } else if (c.type === "block-end") {
+        const blk = c.block;
+        if (blk && (blk.type === "text" || blk.type === "reasoning")) {
+          const t = String(blk.text ?? "");
+          const b = ensureLiveBlock(c.index, blk.type === "reasoning" ? "reasoning" : "text");
+          if (b && t.length > b.text.length && t.startsWith(b.text)) {
+            b.text = t;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (!changed) return;
+    for (const b of liveUi.blocks.values()) {
+      const t = b.text.trim();
+      if (!b.body || !t || t === b.rendered) continue;
+      b.rendered = t;
+      renderLiveMd(b.body, t);
+      parkLiveLine();
+    }
+    stepsEl.scrollTop = stepsEl.scrollHeight;
+  }
+  // 过程 md 渲染（0.11.9）：思考块与中间过程文本共用；工具行/系统行不经过此函数，保持纯文本
+  function renderProcessMd(div, text) {
+    // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
+    prewriteMdImages(text)
+      .catch(() => text)
+      .then((t) =>
+        renderMdCore(div, t)
+          .catch((e) => {
+            // 渲染流程自身异常（理论上内部已兜底，此处防漏网之鱼静默丢内容）
+            console.warn("[dsh-assistant] 渲染流程异常，降级 marked：", e);
+            if (div.isConnected && !div.textContent.trim()) renderMdLegacy(div, t, "渲染流程异常");
+          })
+          .finally(() => rewriteLocalImgs(div).catch(() => {})),
+      );
+  }
   function addStep(text, isError = false, md = false) {
-    if (!isError && /^(思考：|模型推理中…)/.test(text)) {
+    if (!isError && (md === "think" || /^(思考：|模型推理中…)/.test(text))) {
       // 每段思考独立成块（0.10.26 用户反馈：不要全攒进同一块里滚雪球，要一段一段独立往下排）
       const det = document.createElement("details");
       det.className = "think";
@@ -1207,13 +1348,13 @@ ${assetScripts}
       const body = document.createElement("div");
       body.className = "think-body";
       const line = document.createElement("div");
-      line.textContent = text;
       body.appendChild(line);
       det.append(sum, body);
       stepsEl.appendChild(det); // 思考块实时入流（0.9.43）：与执行行按到达顺序混排，执行中即可展开看
       parkLiveLine(); // 占位行压回流末尾续跳（0.10.28：全程不灭）
       stepsEl.scrollTop = stepsEl.scrollHeight;
       curThink = det;
+      renderProcessMd(line, text); // 思考块内容渲染 markdown（0.11.9）
       return curThink; // 回传块元素供折叠登记（0.9.49）
     }
     curThink = null;
@@ -1233,33 +1374,14 @@ ${assetScripts}
         }
         turnMdEl = div;
       }
-      // 首选：DSH 原版渲染核心（按需加载 core 产物）；失败/不可用降级 marked 轻量管线
-      prewriteMdImages(text)
-        .catch(() => text)
-        .then((t) =>
-          renderMdCore(div, t)
-            .catch((e) => {
-              // 渲染流程自身异常（理论上内部已兜底，此处防漏网之鱼静默丢内容）
-              console.warn("[dsh-assistant] 渲染流程异常，降级 marked：", e);
-              if (div.isConnected && !div.textContent.trim()) renderMdLegacy(div, t, "渲染流程异常");
-            })
-            .finally(() => rewriteLocalImgs(div).catch(() => {})),
-        );
+      renderProcessMd(div, text);
     } else {
         // 过程行内联图片（0.9.47）：含图片标记的过程行走 md 管线渲染真实图片（可折叠），
         // 不再打印 raw markdown；「回复：」是 DSH 流式 echo（残缺片段），保持文本——
         // 完整图片由被顶掉的中间 answer 落过程步骤兜底（见 pollLoop 回合交付缓冲）
         const withImgs = /^回复：/.test(text) ? null : extractStepImages(text);
-        if (withImgs != null) {
-          prewriteMdImages(withImgs)
-            .catch(() => withImgs)
-            .then((t) =>
-              renderMdCore(div, t).catch(() => {
-                if (div.isConnected && !div.textContent.trim()) renderMdLegacy(div, t, "渲染流程异常");
-              }),
-            )
-            .finally(() => rewriteLocalImgs(div).catch(() => {}));
-        } else div.textContent = text;
+        if (withImgs != null) renderProcessMd(div, withImgs);
+        else div.textContent = text;
       }
     stepsEl.scrollTop = stepsEl.scrollHeight;
     return div; // 0.9.49：回传元素供 native 渲染登记
@@ -1542,13 +1664,14 @@ ${assetScripts}
     // 占位行由 addStep（任何可见渲染）与回合终态 done 分支负责清除
     const items = [...stepsEl.children].filter(
       (el) =>
-        (el.classList.contains("step") &&
+        !el.classList.contains("live-block") && // 流式瞬态块不归折叠条管（正式消息落地即清除）
+        ((el.classList.contains("step") &&
           !el.classList.contains("md") &&
           !el.classList.contains("me") &&
           !el.classList.contains("live") &&
           !el.classList.contains("deliv")) || // 占位行不是过程行：user/message 回显紧跟提交到达，此处把它扫进折叠条会秒杀「深度求索中」（0.10.15 实测）；deliv 文件卡行常驻回答下方不折叠（0.10.24）
-        el.classList.contains("think") ||
-        el.classList.contains("tstep"),
+          el.classList.contains("think") ||
+          el.classList.contains("tstep")),
     );
     if (!items.length) return;
     // 折叠条锚点 = 第一行过程行之前最近的用户气泡（这些行所属回合的起点）。
@@ -1608,8 +1731,9 @@ ${assetScripts}
 
   // 同构信封渲染（0.10.0 单轨）：pollLoop 与 replayEvents 共用同一分发——
   // task.events 就是 DSH SSE 同构信封数组，回放与增量消费走完全相同的渲染路径
-  let envAnswer = null; // 回合交付缓冲（0.9.40 语义沿袭）：执行中不渲染，回合边界只交付最后一条
-  let envAnswerJs = null; // 缓冲回答所属事件的 journal seq：交付落地时登记，压缩折叠可定位
+  // 最终回答段跟踪（0.11.10 问题2修复）：assistant/message 到达即渲染最终回答，不再等回合终态；
+  // 被下一条 text 顶掉时旧段降级为过程行（0.9.40「只交付最后一条」语义不变）
+  let turnAnswerEl = null;
   const toolCallNames = new Map(); // callId → 工具名（tool/call 登记，tool/result 报错行标注归属工具）
   const toolCallRows = new Map(); // callId → 调用行元素（tool/call 创建，tool/result 原地改状态）
   // 本回合产物文件（0.10.24 登记，0.10.27 收窄为「已创建」+ present 显式交付）：用户明确不要「已编辑」
@@ -1708,15 +1832,9 @@ ${assetScripts}
     mdEl.appendChild(wrap);
   }
   function flushEnvelopeAnswer(beforeUser) {
-    const ansJs = envAnswerJs; // 回答与文件卡行共用同一 journal seq 登记
-    let mdEl = null;
-    if (envAnswer) {
-      mdEl = addStep(envAnswer, false, true); // 回合交付：最后一条回答作为最终回复
-      regJsEl(ansJs, mdEl);
-      appendAnswerPathImages(mdEl, envAnswer); // 纯文本提到的本地图路径补内联渲染（异步落，不影响 md 本体）
-      envAnswer = null;
-      envAnswerJs = null;
-    }
+    // 最终回答已在 assistant/message 到达时即时渲染（0.11.10）：此处只收尾操作条/文件行
+    const mdEl = turnAnswerEl?.isConnected ? turnAnswerEl : null;
+    turnAnswerEl = null;
     const files = turnDelivs.size ? [...turnDelivs.values()] : null;
     turnDelivs.clear();
     // 执行中不收场（0.10.28）：回合进行中到达的 user/message 只可能是本回合回显或 DSH 注入（系统提示词/
@@ -1773,7 +1891,7 @@ ${assetScripts}
     };
     const step = () => {
       if (mdEl && !mdEl.isConnected) { pendingDelivFiles = null; return; } // 会话已切换/元素离场，放弃本次落位
-      const mds = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
+      const mds = [...stepsEl.querySelectorAll(".step.md:not(.live-block)")].filter((el) => !el.closest(".proc-box"));
       let target = mdEl && mds.includes(mdEl) ? mdEl : mds[mds.length - 1];
       // 在途文件属于更早的回合（那一轮收口时没等到落位）：挂回它自己回合的回答后面，不挂到新回合的回答下面
       if (pendingDelivFiles?.length && mdEl && target === mdEl && pendingDelivTurn !== mdTurn) {
@@ -1787,7 +1905,7 @@ ${assetScripts}
         return;
       }
       turnEndTimer = setTimeout(() => {
-        const mds2 = [...stepsEl.querySelectorAll(".step.md")].filter((el) => !el.closest(".proc-box"));
+        const mds2 = [...stepsEl.querySelectorAll(".step.md:not(.live-block)")].filter((el) => !el.closest(".proc-box"));
         if (mds2.length !== mds.length && Date.now() - t0 < 3000) return step(); // 又有新段入列，继续等稳定
         if (!target.isConnected) { pendingDelivFiles = null; return; }
         placeNow(target);
@@ -1840,7 +1958,16 @@ ${assetScripts}
       applySurfaceOp(ev); // 压缩 replace 标记常与摘要 user/message 同信封：渲染后立即折叠被替换区间
     } else if (ev.type === "assistant/message") {
       if (ts > turnAnsTs) turnAnsTs = ts;
-      // content 块按序消费：reasoning 块进思考折叠块，text 块走回合交付缓冲
+      // 正式消息落地：流式瞬态块由正式渲染接管（同一步才清，防清掉扫描延迟期间已开始的下一 attempt）
+      if (
+        liveUi &&
+        (liveUi.turn == null ||
+          nd.turn == null ||
+          (Number(nd.turn) === Number(liveUi.turn) && Number(nd.step) === Number(liveUi.step)))
+      ) {
+        clearLiveStream();
+      }
+      // content 块按序消费：reasoning 块进思考折叠块，text 块即时渲染为最终回答
       const blocks = Array.isArray(nd.message?.content) ? nd.message.content : [];
       for (const b of blocks) {
         if (/reason|think/i.test(String(b?.type ?? ""))) {
@@ -1848,13 +1975,22 @@ ${assetScripts}
           // 原生风格：思考块收成可展开的「思考」行（与 DSH web 折叠条内一致）。
           // 不截断（0.10.31 用户反馈：面板思考只有 DSH 的一半）——此前 slice(0,2000) 把长思考拦腰砍断，
           // relay 侧本就完整透传，DOM 渲染整段文本没有压力，与 DSH web 全量显示对齐
-          if (rt) regJsEl(ev.js, addStep(rt||''));
+          // md 显式传 "think"（0.11.9）：此前丢了「思考：」前缀，reasoning 被当普通过程行纯文本渲染
+          if (rt) regJsEl(ev.js, addStep(rt, false, "think"));
         } else if (b?.type === "text") {
           const t = String(b?.text ?? "").trim();
           if (!t) continue;
-          if (envAnswer && STEP_IMG_MD_RE.test(envAnswer)) addStep(envAnswer, false, "proc");
-          envAnswer = t;
-          envAnswerJs = ev.js;
+          // 最终回答即时交付（0.11.10 问题2修复）：不再压到回合终态才显示；
+          // 旧的最终回答被新 text 顶掉时降级为过程行（0.9.40「只交付最后一条」语义不变）
+          if (turnAnswerEl?.isConnected) {
+            turnAnswerEl.className = "step";
+            turnAnswerEl.querySelector(":scope > .act-bar")?.remove();
+          }
+          const el = addStep(t, false, true);
+          if (!el) continue;
+          regJsEl(ev.js, el);
+          appendAnswerPathImages(el, t); // 纯文本提到的本地图路径补内联渲染（异步落，不影响 md 本体）
+          turnAnswerEl = el;
         }
       }
     } else if (ev.type === "system/message") {
@@ -2696,6 +2832,7 @@ ${assetScripts}
   }
   // 任务收尾共享重置：停止标志/输入态/弹窗钩子/高亮残留/模拟光标/提问卡一次清干净
   function resetTask() {
+    clearLiveStream(); // 切会话/新开：清残留流式瞬态块
     killLiveLine(); // 清求索占位行：切会话/新开时旧循环虽停，占位行 DOM 会残留（0.10.28 全程不灭后必须显式清）
     activeTaskId = 0;
     cancelRequested = false;
@@ -3298,6 +3435,8 @@ ${assetScripts}
             if (!d) continue; // 代际失效唤醒（新循环已接管），静默退出
           }
         }
+    // 流式瞬态先落入消息流（0.11.10）：同拍到达的正式 assistant/message 由事件循环接管并清除 live 块
+    applyLiveStream(d.assistantStream);
     // 同构事件流（0.10.0 单轨）：events[] 即 DSH SSE 同构信封（journal 透传 + relay 合成），
     // 无 j:1 去重、无 native 双轨；旧 relay 兼容不再保留（面板与 relay 配套发版）
     const merged = [];
@@ -3314,6 +3453,7 @@ ${assetScripts}
       // 回合终态（已完成/已停止/已失败/任务失败/会话模式回合结束）：先交付本回合回答，再把过程收进折叠条；新回合开始时重置
       const done = /已完成|已停止|已失败|任务失败|对话中（可继续输入）|对话中（上一回合异常）/.test(d.statusText);
           if (done) {
+            clearLiveStream(); // 终态清残留瞬态块（放弃/异常路径未等正式消息接管）
             killLiveLine(); // 回合终态：占位行让位（停止/失败等无 addStep 收尾的场景由此清除）
             flushEnvelopeAnswer(false); // 回合交付：最后一条回答作为最终回复
             collapseProcess(); // 终态清扫：过程行归入折叠条（置于回答之上），默认收起
@@ -3366,6 +3506,7 @@ ${assetScripts}
             setRunning(r);
             setDialogHook(r ? "on" : "off");
             if (!r) {
+              clearLiveStream();
               finalizeTurnEnd(null, null); // 回合结束：操作条稳定落位（flush 时已带 mdEl/文件行登记，此处兜底无 flush 的拍）
               try {
                 pc?.hideMask(); // 回合结束收起模拟光标与点击特效，页面交还用户
@@ -3867,7 +4008,10 @@ ${assetScripts}
           const wd = setTimeout(() => ac.abort(), 32_000);
           api(
             `/task/${taskId}/poll?after=${lastSeqByTask.get(taskId) ?? 0}&tab=${encodeURIComponent(tabKey)}` +
-              `&seenQ=${encodeURIComponent(seenQ)}&seenA=${encodeURIComponent(seenA)}`,
+              `&seenQ=${encodeURIComponent(seenQ)}&seenA=${encodeURIComponent(seenA)}` +
+              (liveUi
+                ? `&liveId=${encodeURIComponent(liveUi.attemptId)}&liveN=${liveUi.appliedCount}`
+                : ""),
             { signal: ac.signal },
           ).then(
             (v) => {
@@ -3895,7 +4039,12 @@ ${assetScripts}
       // （新事件尽快进消费路径），没变隔 5s（活跃卡持续挂着的稳态）。正常挂住 25s 的拍不走此分支
       const fast = (Date.now() - t0) < 2000;
       const raw = JSON.stringify(snap ?? {});
-      if (fast) await new Promise((resolve) => setTimeout(resolve, raw === lastRaw ? 5000 : 1000));
+      // 流式活跃期提速（0.11.10）：token 增量需要即时呈现，稳态卡挂起时也不必 5s 才再探
+      const liveOn = !!(snap?.assistantStream?.attemptId || liveUi?.attemptId);
+      if (fast)
+        await new Promise((resolve) =>
+          setTimeout(resolve, raw === lastRaw ? (liveOn ? 500 : 5000) : liveOn ? 200 : 1000),
+        );
       lastRaw = raw;
       if (myGen !== pollGen) return null; // 节流睡眠期间循环已被接管：丢弃旧拍
       return { ...snap, type: "snapshot" };
