@@ -34,7 +34,9 @@ let nativeRelayReady = false; // 最近一次 readCfg：原生 relay 地址与 T
 function missingRelayFields(cfg) {
   const miss = [];
   if (!String(cfg?.baseURL ?? "").trim()) miss.push("Relay 地址");
-  if (!String(cfg?.apiKey ?? "").trim()) miss.push("Relay Token");
+  // 页面版显式注入 baseURL 但省略 token：方式三「代理鉴权接入」，由后端代理/网关统一注入 Authorization
+  const proxyAuth = !isExt && !!cfg?.lockedFields?.baseURL;
+  if (!proxyAuth && !String(cfg?.apiKey ?? "").trim()) miss.push("Relay Token");
   return miss;
 }
 function nativeConfigHint(cfg) {
