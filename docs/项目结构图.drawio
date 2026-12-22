@@ -1,0 +1,522 @@
+<mxfile host="65bd71144e">
+    <diagram id="arch" name="总体架构">
+        <mxGraphModel dx="3347" dy="563" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1720" pageHeight="1240" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p1title" value="dsh-browser-relay 项目结构图 · 总体架构（v0.13.0）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="16" width="1000" height="34" as="geometry"/>
+                </mxCell>
+                <mxCell id="lc" value="浏览器端 — 面板 / 扩展" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#f0f7ff;strokeColor=#6c8ebf;fontColor=#1e3a5f;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="70" width="440" height="930" as="geometry"/>
+                </mxCell>
+                <mxCell id="extBox" value="&lt;b&gt;浏览器扩展（MV3）&lt;/b&gt;&lt;br&gt;• manifest.json / background.js：工具栏 toggle、权限规则、debugger&lt;br&gt;• content/dialog-hook.js（MAIN world，接管原生弹窗）&lt;br&gt;• content/loader.js + config.js（隔离世界面板）&lt;br&gt;• options.html / options.js（设置页）&lt;br&gt;• vendor/：marked · hljs · DOMPurify · page-agent" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="105" width="400" height="235" as="geometry"/>
+                </mxCell>
+                <mxCell id="pageBox" value="&lt;b&gt;页面接入（方式 4 自托管）&lt;/b&gt;&lt;br&gt;• &amp;lt;script src=&quot;…/dsh-assistant.min.js&quot;&amp;gt;&lt;br&gt;• data-token / data-base-url / data-workspace / data-ai-level&lt;br&gt;• 免装扩展，业务页一行挂载悬浮窗&lt;br&gt;• 自托管静态包，不依赖 relay 也能运行适配器模式" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="380" width="400" height="185" as="geometry"/>
+                </mxCell>
+                <mxCell id="srcBox" value="&lt;b&gt;面板单一源码 web-panel/src&lt;/b&gt;&lt;br&gt;• page.js — 页面版入口（window.DshAssistant）&lt;br&gt;• ext.js — 扩展版入口&lt;br&gt;• loader.js — 面板核心：消息流 / 思考块 / 折叠条 / 待发送队列 / 设置抽屉 / 适配器加载 / SSE 与轮询&lt;br&gt;• env.js — 环境适配：页面 localStorage ↔ 扩展 chrome.storage&lt;br&gt;• config.js — 默认配置&lt;br&gt;• wsroute.js — 工作区路由映射匹配" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="605" width="400" height="350" as="geometry"/>
+                </mxCell>
+                <mxCell id="adapterBox" value="&lt;b&gt;适配器模式（方式 4 · 零 relay 依赖）&lt;/b&gt;&lt;br&gt;• plugins/adapters/openai.js：浏览器直连 OpenAI 兼容网关（SSE）&lt;br&gt;• 页面操作说明书由 lib/bridge-tools.js 生成&lt;br&gt;• 流事件转 poll 同构信封；会话与事件存本机 localStorage" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1040" width="440" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="openaiBox" value="&lt;b&gt;OpenAI 兼容网关&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="1075" width="320" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="mc" value="Relay 服务端 — dsh 插件 · 单进程 :9916" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#fffbeb;strokeColor=#d6b656;fontColor=#7c5e10;" parent="1" vertex="1">
+                    <mxGeometry x="600" y="70" width="560" height="930" as="geometry"/>
+                </mxCell>
+                <mxCell id="idxBox" value="&lt;b&gt;lib/index.js — 插件入口 apply(ctx, config)&lt;/b&gt;&lt;br&gt;• 读取 / 生成 token → ~/.dsh/browser-relay-token&lt;br&gt;• 注册 browser_* 工具 · 智能等级门禁 · 安全约束注入&lt;br&gt;• 每 300ms 扫描 DSH 会话 journal → 同构信封&lt;br&gt;• HTTP 路由分发 · CORS · Bearer 鉴权守卫" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="105" width="520" height="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="apiC" value="HTTP API（lib/apis/）" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=5;arcSize=6;fontSize=12;fontStyle=1;fontColor=#475569;fillColor=#fffdf5;strokeColor=#d6b656;dashed=1;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="240" width="520" height="285" as="geometry"/>
+                </mxCell>
+                <mxCell id="tasksBox" value="&lt;b&gt;tasks.js — 任务与会话&lt;/b&gt;&lt;br&gt;• POST /task · /task/:id/message · /command · /answer · /approval&lt;br&gt;• GET /task/:id/poll · /stream（SSE）· /history · /by-tab · /skills&lt;br&gt;• GET /sessions-status · /sessions-registry · POST /task/cancel" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" parent="1" vertex="1">
+                    <mxGeometry x="635" y="275" width="490" height="105" as="geometry"/>
+                </mxCell>
+                <mxCell id="wizardBox" value="&lt;b&gt;wizard.js — 向导与静态资源&lt;/b&gt;&lt;br&gt;• GET / 安装向导 · /extension.zip（实时写入 token）· /dsh-assistant.min.js · /dsh-md-core.js · /plugins/*" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" parent="1" vertex="1">
+                    <mxGeometry x="635" y="390" width="490" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="filesBox" value="&lt;b&gt;files.js / imgcache.js — 文件与图片&lt;/b&gt;&lt;br&gt;• GET /file · /attachment · /img（外链图片缓存）· POST /upload" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" parent="1" vertex="1">
+                    <mxGeometry x="635" y="465" width="490" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="bridgeBox" value="&lt;b&gt;browser_* 工具桥&lt;/b&gt;&lt;br&gt;• bridge-tools.js — 工具定义与说明书生成&lt;br&gt;• ai-levels.js — L0~L5 档位 / 工具白名单硬拦截&lt;br&gt;• mcp.js McpGateway — /mcp（streamable-http，可选）&lt;br&gt;• 命令队列 pending → 面板取走 → POST /task/:id/command 回传 settle&lt;br&gt;• user-questions/request 接管 → 快照 question / approval&lt;br&gt;• 页面记忆 memory.js · 操作剧本 playbook（脱敏后注入）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f8cecc;strokeColor=#b85450;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="545" width="520" height="165" as="geometry"/>
+                </mxCell>
+                <mxCell id="eventsBox" value="&lt;b&gt;事件流与状态快照&lt;/b&gt;&lt;br&gt;• pushEnvelope：journal 事件 → DSH 同构信封（seq 单轨）&lt;br&gt;• stream-protocol.js — 流式 delta / final / abort 协议&lt;br&gt;• taskSnapshot：taskId / sessionId / status / statusText / question / approval / usage / seq / events / command&lt;br&gt;• 传输：SSE /task/:id/stream（主）· 长轮询 /poll（兼容 + 外部 API）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="725" width="520" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="persistBox" value="&lt;b&gt;本机持久化&lt;/b&gt;&lt;br&gt;• ~/.dsh/browser-relay-token · browser-relay-playbook.json · browser-relay-memory.json&lt;br&gt;• ~/.dsh/browser-relay/session-registry.json · ~/.dsh/temp/image/" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="890" width="520" height="85" as="geometry"/>
+                </mxCell>
+                <mxCell id="rc" value="DSH 宿主 — dsh web 进程" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#faf5ff;strokeColor=#9673a6;fontColor=#4c2c69;" parent="1" vertex="1">
+                    <mxGeometry x="1260" y="70" width="420" height="930" as="geometry"/>
+                </mxCell>
+                <mxCell id="sessBox" value="&lt;b&gt;DSH 会话服务&lt;/b&gt;&lt;br&gt;• sessionController / sessions / agents&lt;br&gt;• 真实会话落盘 ~/.dsh/sessions&lt;br&gt;• dsh web UI 会话列表可见、可追问" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="105" width="380" height="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="agentBox" value="&lt;b&gt;Agent 执行引擎&lt;/b&gt;&lt;br&gt;• 模型与网关沿用 DSH 自身配置&lt;br&gt;• 通过 ctx.tools 调用 browser_* 工具&lt;br&gt;• journal 事件：user / assistant / tool / turn…" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="245" width="380" height="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="llmBox" value="&lt;b&gt;LLM 网关 / 模型配置&lt;/b&gt;&lt;br&gt;• 由 DSH 管理，relay 不碰 LLM" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="400" width="380" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="toolsBox" value="&lt;b&gt;DSH 工具注册表&lt;/b&gt;&lt;br&gt;• ctx.tools.register(browser_*) 与档位校验" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="495" width="380" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="cmdBox" value="&lt;b&gt;DSH 命令 / 技能 / 投影&lt;/b&gt;&lt;br&gt;• 命令注册表（/compact 等）&lt;br&gt;• 技能目录 sessionSkillCatalog&lt;br&gt;• userQuestions / turnBoundary 投影" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="585" width="380" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="extConsumer" value="&lt;b&gt;外部消费方&lt;/b&gt;&lt;br&gt;• 业务系统 / 反向代理（方式 3：代理注入 Authorization）&lt;br&gt;• 外部 API：GET /task/:id/poll?frames=1、/mcp&lt;br&gt;• 自托管静态包面板（方式 4）&lt;br&gt;• 独立静态包 dsh-panel-standalone" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" parent="1" vertex="1">
+                    <mxGeometry x="1280" y="755" width="380" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" value="&lt;b&gt;图例&lt;/b&gt;&lt;br&gt;蓝 = 浏览器端（扩展 / 页面面板）　黄 = Relay API　红 = browser_* 工具桥&lt;br&gt;绿 = 页面接入 / 事件流　紫 = DSH 宿主 / 渲染核心　橙 = 适配器模式&lt;br&gt;所有浏览器入口统一 HTTP 127.0.0.1:9916（或局域网 host/port）+ 每机 Bearer token 鉴权" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=10;fontColor=#475569;fontSize=11;" parent="1" vertex="1">
+                    <mxGeometry x="1000" y="1040" width="700" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" value="HTTP :9916 + Bearer token 任务 / 事件流 / 命令回传" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="extBox" target="tasksBox" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" value="同一套 HTTP API（页面版）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" parent="1" source="pageBox" target="tasksBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="500" y="472"/>
+                            <mxPoint x="500" y="354"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e3" value="创建真实会话 / 提交消息" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="tasksBox" target="sessBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1220" y="327"/>
+                            <mxPoint x="1220" y="165"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e4" value="ctx.tools.register(browser_*)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="idxBox" target="toolsBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1235" y="165"/>
+                            <mxPoint x="1235" y="530"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e5" value="调用 browser_* / 返回结果" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;startArrow=classic;startFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="agentBox" target="bridgeBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1205" y="305"/>
+                            <mxPoint x="1205" y="627"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e6" value="300ms 扫描 journal" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.8;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="agentBox" target="eventsBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1190" y="341"/>
+                            <mxPoint x="1190" y="800"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e7" value="SSE / 长轮询快照" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="eventsBox" target="pageBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="540" y="800"/>
+                            <mxPoint x="540" y="472"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e8" value="模型推理" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.3;exitY=1;exitDx=0;exitDy=0;entryX=0.3;entryY=0;entryDx=0;entryDy=0;fontSize=9;" parent="1" source="agentBox" target="llmBox" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" value="esbuild IS_EXT=true" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.3;entryY=1;entryDx=0;entryDy=0;" parent="1" source="srcBox" target="extBox" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" value="esbuild IS_EXT=false" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=1;entryDx=0;entryDy=0;" parent="1" source="srcBox" target="pageBox" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e11" value="relay 模式 = 兼容 OpenAI" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="pageBox" target="adapterBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="25" y="472"/>
+                            <mxPoint x="25" y="1115"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e12" value="HTTPS 直连" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="adapterBox" target="openaiBox" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e13" value="斜杠命令 / 技能" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.9;exitDx=0;exitDy=0;entryX=0;entryY=0.4;entryDx=0;entryDy=0;" parent="1" source="tasksBox" target="cmdBox" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1245" y="370"/>
+                            <mxPoint x="1245" y="637"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="modules" name="仓库模块结构">
+        <mxGraphModel dx="1720" dy="1220" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1720" pageHeight="1220" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p2title" value="仓库模块结构（源码 → 构建产物）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="16" width="1000" height="34" as="geometry"/>
+                </mxCell>
+                <mxCell id="root" value="&lt;b&gt;dsh-browser-relay v0.13.0&lt;/b&gt;&lt;br&gt;DSH ↔ 浏览器通信桥 · cordis 插件 · 零第三方运行时依赖" style="rounded=1;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fillColor=#1f2937;strokeColor=#111827;fontColor=#ffffff;fontSize=12;arcSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="60" width="560" height="54" as="geometry"/>
+                </mxCell>
+                <mxCell id="libC" value="lib/ — Relay 服务端（Node ESM）" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="140" width="530" height="550" as="geometry"/>
+                </mxCell>
+                <mxCell id="idxR" value="&lt;b&gt;index.js&lt;/b&gt;&lt;br&gt;• 插件入口 apply：token / 注册工具 / 300ms 会话扫描 / 路由分发" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="185" width="490" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="tasksR" value="&lt;b&gt;apis/tasks.js&lt;/b&gt;&lt;br&gt;• 任务/续聊/命令/提问/审批&lt;br&gt;• 事件流/会话登记" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="250" width="235" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="wizardR" value="&lt;b&gt;apis/wizard.js&lt;/b&gt;&lt;br&gt;• 向导页 / 扩展 zip&lt;br&gt;• 面板与插件静态资源" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="315" y="250" width="235" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="filesR" value="&lt;b&gt;apis/files.js&lt;/b&gt;&lt;br&gt;• /file · /attachment · /upload" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="325" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="imgR" value="&lt;b&gt;apis/imgcache.js&lt;/b&gt;&lt;br&gt;• /img 外链缓存 · 定时清扫" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="315" y="325" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="mcpR" value="&lt;b&gt;apis/mcp.js&lt;/b&gt;&lt;br&gt;• McpGateway · /mcp" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="385" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="memR" value="&lt;b&gt;apis/memory.js · fs-json.js&lt;/b&gt;&lt;br&gt;• 页面记忆 / JSON 读写" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="315" y="385" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="httpR" value="&lt;b&gt;apis/http.js&lt;/b&gt;&lt;br&gt;• 鉴权 / CORS / JSON 响应" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="445" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="bridgeR" value="&lt;b&gt;bridge-tools.js&lt;/b&gt;&lt;br&gt;• browser_* 工具定义 / 说明书" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+                    <mxGeometry x="315" y="445" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="aiR" value="&lt;b&gt;ai-levels.js&lt;/b&gt;&lt;br&gt;• L0~L5 档位与工具门禁" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="505" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="streamR" value="&lt;b&gt;stream-protocol.js&lt;/b&gt;&lt;br&gt;• 流协议 delta / final / abort" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="315" y="505" width="235" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="libNote" value="依赖方向：index.js 聚合各 apis 模块；bridge-tools.js 依赖 ai-levels.js；wizard.js 直接从 extension/ 实时打包 zip；&lt;br&gt;stream-protocol.js 同时被面板与适配器复用；全部模块仅使用 Node 内置库，零第三方运行时依赖。" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=10;fontColor=#475569;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="580" width="490" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="webC" value="web-panel/src — 面板单一源码" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#faf5ff;strokeColor=#9673a6;fontColor=#4c2c69;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="140" width="420" height="350" as="geometry"/>
+                </mxCell>
+                <mxCell id="pageR" value="&lt;b&gt;page.js&lt;/b&gt;&lt;br&gt;• 页面版入口：data-* 属性自动挂载" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="180" width="380" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="extR" value="&lt;b&gt;ext.js&lt;/b&gt;&lt;br&gt;• 扩展版 content script 入口" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="232" width="380" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="loaderR" value="&lt;b&gt;loader.js — 面板核心&lt;/b&gt;&lt;br&gt;• 消息流/思考块/折叠条/待发送队列/SSE&amp;轮询/设置抽屉/适配器动态 import" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="285" width="380" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="envR" value="&lt;b&gt;env.js&lt;/b&gt;&lt;br&gt;• localStorage ↔ chrome.storage" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="358" width="185" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="cfgR" value="&lt;b&gt;config.js&lt;/b&gt;&lt;br&gt;• 默认 baseURL / aiLevel / workspace" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="815" y="358" width="185" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="wsR" value="&lt;b&gt;wsroute.js&lt;/b&gt;&lt;br&gt;• data-workspace 路由映射匹配（精确 &gt; 最长 /* 前缀 &gt; 回退）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="425" width="380" height="38" as="geometry"/>
+                </mxCell>
+                <mxCell id="pluginsC" value="plugins/ — 适配器插件源" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#fff7ed;strokeColor=#d79b00;fontColor=#7c4a03;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="510" width="420" height="265" as="geometry"/>
+                </mxCell>
+                <mxCell id="pMan" value="&lt;b&gt;adapters/manifest.js&lt;/b&gt;&lt;br&gt;• 适配器登记（单一事实源）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="555" width="380" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="pOpen" value="&lt;b&gt;adapters/openai.js&lt;/b&gt;&lt;br&gt;• OpenAI 兼容适配器&lt;br&gt;• SSE 解析 · 页面操作指令块 · buildManual" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="605" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="pNative" value="&lt;b&gt;native/config.js&lt;/b&gt;&lt;br&gt;• 原生模式默认配置（不进下拉清单）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="675" width="380" height="42" as="geometry"/>
+                </mxCell>
+                <mxCell id="pV48" value="&lt;b&gt;v48/&lt;/b&gt;&lt;br&gt;• 网关协议适配器插件" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="722" width="380" height="38" as="geometry"/>
+                </mxCell>
+                <mxCell id="scriptsC" value="scripts/ — 构建与打包" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="800" width="420" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="buildR" value="&lt;b&gt;build.mjs&lt;/b&gt;&lt;br&gt;• gen-styles 生成样式&lt;br&gt;• 渲染核心 ×2（全量/裁剪）&lt;br&gt;• 面板 page / ext ×2&lt;br&gt;• 扫描 plugins 逐个 esbuild&lt;br&gt;• 写出 panel/plugins/manifest.json&lt;br&gt;• 同步 extension/manifest 版本" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="845" width="185" height="165" as="geometry"/>
+                </mxCell>
+                <mxCell id="packR" value="&lt;b&gt;package.mjs&lt;/b&gt;&lt;br&gt;• npm pack → tgz&lt;br&gt;• standalone 静态包 zip&lt;br&gt;• 浏览器扩展 zip&lt;br&gt;• 产物统一落 dist/" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="815" y="845" width="185" height="165" as="geometry"/>
+                </mxCell>
+                <mxCell id="extC" value="extension/ — 浏览器扩展目录（MV3）" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;fillColor=#f0f7ff;strokeColor=#6c8ebf;fontColor=#1e3a5f;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="140" width="600" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="manR" value="&lt;b&gt;manifest.json&lt;/b&gt;&lt;br&gt;• 版本跟随 package.json" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="180" width="270" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="bgR" value="&lt;b&gt;background.js&lt;/b&gt;&lt;br&gt;• Service Worker / 工具栏 toggle" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="180" width="250" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="cfgExt" value="&lt;b&gt;config.js&lt;/b&gt;&lt;br&gt;• zip 下载时注入 token / baseURL" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="228" width="270" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="optR" value="&lt;b&gt;options.html / options.js&lt;/b&gt;&lt;br&gt;• 设置页" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="228" width="250" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="loaderE" value="&lt;b&gt;content/loader.js（构建产物）&lt;/b&gt;&lt;br&gt;• 面板（扩展版）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="276" width="270" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="dlgR" value="&lt;b&gt;content/dialog-hook.js&lt;/b&gt;&lt;br&gt;• MAIN world · 原生弹窗接管" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="276" width="250" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="coreE" value="&lt;b&gt;core/dsh-md-core.js（构建产物）&lt;/b&gt;&lt;br&gt;• Markdown 渲染核心（裁剪版）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="340" width="270" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="vendorR" value="&lt;b&gt;vendor/&lt;/b&gt;&lt;br&gt;• marked · hljs · DOMPurify · page-agent" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="340" width="250" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="panelC" value="panel/ — 构建产物（随 npm 包分发）" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="460" width="600" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="distPanel" value="&lt;b&gt;dsh-assistant.min.js&lt;/b&gt;&lt;br&gt;• 页面版面板（IIFE，global DshAssistant）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="505" width="270" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="distCore" value="&lt;b&gt;dsh-md-core.js&lt;/b&gt;&lt;br&gt;• Markdown 渲染核心（全量，运行时按需加载）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="505" width="250" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="distPlugins" value="&lt;b&gt;plugins/&lt;/b&gt;&lt;br&gt;• manifest.json · adapters/openai.js · native/" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="570" width="270" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="panelNote" value="均由 scripts/build.mjs 生成&lt;br&gt;核心 ← core/　面板 ← web-panel/src/&lt;br&gt;适配器 ← plugins/" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=10;fontColor=#475569;" vertex="1" parent="1">
+                    <mxGeometry x="1370" y="568" width="270" height="52" as="geometry"/>
+                </mxCell>
+                <mxCell id="coreC" value="core/ — Markdown 渲染核心（React + Shiki + KaTeX）" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="670" width="600" height="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="coreEntry" value="&lt;b&gt;core-entry.js / adapter.js&lt;/b&gt;&lt;br&gt;• injectDshStyles · renderDshMd&lt;br&gt;• unmountDshRd · splitFences" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="715" width="270" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="uiPrim" value="&lt;b&gt;ui-primitives/&lt;/b&gt;&lt;br&gt;• React 组件库 + CSS Modules" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1390" y="715" width="250" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="genuiR" value="&lt;b&gt;genui/&lt;/b&gt;&lt;br&gt;• ECharts / Mermaid / Three / MapLibre 独立运行时资产（白名单下发）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="790" width="560" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="testsC" value="tests/ — 自动化测试" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="730" width="530" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="t1" value="node --test tests/*.test.mjs：stream · multisession · img-matrix · ans-img · noise-regex" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="775" width="490" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="t2" value="&lt;b&gt;relay-multisession · panel.e2e&lt;/b&gt;&lt;br&gt;• relay 与面板端到端" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="840" width="490" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="t3" value="&lt;b&gt;live.e2e.mjs · uat-replay.e2e.test.mjs&lt;/b&gt;&lt;br&gt;• Playwright 真机回放" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="895" width="490" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="docsC" value="docs/ — 文档" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="1000" width="530" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="d1" value="&lt;b&gt;接口与功能&lt;/b&gt;&lt;br&gt;• api.md · 功能清单.md · 测试用例.md" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1045" width="490" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="d2" value="&lt;b&gt;方案与记录&lt;/b&gt;&lt;br&gt;• 适配器模式改造方案.md · CHANGELOG.md · dsh-session-reference.md" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1105" width="490" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="rootC" value="根文件与配置" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;spacingBottom=6;arcSize=5;fontSize=14;fontStyle=1;fontColor=#334155;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.5;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="895" width="600" height="285" as="geometry"/>
+                </mxCell>
+                <mxCell id="rootFiles" value="&lt;b&gt;仓库根目录&lt;/b&gt;&lt;br&gt;• README.md · LICENSE · index.html（旧版入口）&lt;br&gt;• package.json：version / files / dsh.bundle 挂载声明&lt;br&gt;• cordis.bundle.yml：dsh plugin add 自动登记 id=dsh-browser-relay、port=9916&lt;br&gt;• web-panel/test.html：接入测试页 · screenshots.json&lt;br&gt;• docs/dialog.png · docs/panel.png：界面截图" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f5f5f5;strokeColor=#8c8c8c;" vertex="1" parent="1">
+                    <mxGeometry x="1080" y="940" width="560" height="215" as="geometry"/>
+                </mxCell>
+                <mxCell id="r1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.15;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="root" target="libC">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="r2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.55;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="root" target="webC">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="r3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.9;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="root" target="extC">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="b1" value="esbuild IS_EXT=true" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="extR" target="loaderE">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1035" y="254"/>
+                            <mxPoint x="1035" y="304"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="b2" value="esbuild IS_EXT=false" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="pageR" target="distPanel">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1040" y="202"/>
+                            <mxPoint x="1040" y="532"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="b3" value="esbuild" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.2;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="pluginsC" target="distPlugins">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1045" y="563"/>
+                            <mxPoint x="1045" y="590"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="b4" value="esbuild" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="coreC" target="distCore">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1685" y="770"/>
+                            <mxPoint x="1685" y="532"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="flow" name="核心执行流程">
+        <mxGraphModel dx="1500" dy="1120" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1120" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p3title" value="核心执行流程（任务创建 → 工具桥 → 事件渲染）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="16" width="1000" height="34" as="geometry"/>
+                </mxCell>
+                <mxCell id="laneP" value="undefined" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fbfdff;strokeColor=#cbd5e1;dashed=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="100" width="380" height="900" as="geometry"/>
+                </mxCell>
+                <mxCell id="laneR" value="undefined" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fbfdff;strokeColor=#cbd5e1;dashed=1;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="100" width="360" height="900" as="geometry"/>
+                </mxCell>
+                <mxCell id="laneD" value="undefined" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fbfdff;strokeColor=#cbd5e1;dashed=1;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="100" width="360" height="900" as="geometry"/>
+                </mxCell>
+                <mxCell id="hP" value="面板（浏览器扩展 / 页面脚本）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;fontSize=14;align=center;fontColor=#1e3a5f;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="60" width="380" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="hR" value="Relay 服务端（:9916）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;fontSize=14;align=center;fontColor=#7c5e10;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="60" width="360" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="hD" value="DSH 宿主（Agent 会话）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#1f2937;fontSize=14;align=center;fontColor=#4c2c69;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="60" width="360" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="P1" value="&lt;b&gt;① 面板输入任务&lt;/b&gt;&lt;br&gt;• 可附文件 / 粘贴图片 / 设智能等级与工作区" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="140" width="340" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="P6" value="&lt;b&gt;⑧ 渲染消息流&lt;/b&gt;&lt;br&gt;• 思考块 · 工具行实时逐条 · 「已完成」折叠条" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="550" width="340" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="P7" value="&lt;b&gt;⑥ 取走 command 执行页面操作&lt;/b&gt;&lt;br&gt;• 扩展 PageController / 页面版 DOM 操作" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="665" width="340" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="P8" value="&lt;b&gt;⑦ POST /task/:id/command&lt;/b&gt;&lt;br&gt;• 回传执行结果 settle" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="790" width="340" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="P9" value="&lt;b&gt;⑩ 提问卡 / 审批卡&lt;/b&gt;&lt;br&gt;• POST /task/:id/answer 或 /approval" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="880" width="340" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="R2" value="&lt;b&gt;② POST /task&lt;/b&gt;&lt;br&gt;• tabKey 校验 · 5s 同文本防双发 · 创建 DSH 真实会话" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="140" width="360" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="R3" value="&lt;b&gt;注册 browser_* 工具 + 提示词注入&lt;/b&gt;&lt;br&gt;• 安全约束 · 页面记忆 / 操作剧本 · 档位门禁" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="250" width="360" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="R4" value="&lt;b&gt;⑤ 300ms 扫描会话 journal&lt;/b&gt;&lt;br&gt;• pushEnvelope → DSH 同构信封（seq 单轨）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="430" width="360" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="R5" value="&lt;b&gt;事件流 / 快照推送&lt;/b&gt;&lt;br&gt;• SSE /task/:id/stream（主）或 GET /poll" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="555" width="360" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="RCmd" value="&lt;b&gt;③ 命令队列 pending&lt;/b&gt;&lt;br&gt;• 快照 command 字段下发 · 死回合自愈" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="660" width="360" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="RAsk" value="&lt;b&gt;⑨ 提问 / 审批接管&lt;/b&gt;&lt;br&gt;• user-questions/request → 快照 question / approval" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+                    <mxGeometry x="560" y="880" width="360" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="D1" value="&lt;b&gt;DSH Agent 执行会话&lt;/b&gt;&lt;br&gt;• 模型网关沿用 DSH 配置（relay 不碰 LLM）" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="140" width="360" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="D2" value="&lt;b&gt;④ 调用 browser_* 工具&lt;/b&gt;&lt;br&gt;• 档位校验 gateTool → 转发 relay" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="250" width="360" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="D3" value="&lt;b&gt;产生 journal 事件&lt;/b&gt;&lt;br&gt;• assistant/message · tool/call · tool/result · turn/end…" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="430" width="360" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="D4" value="&lt;b&gt;回合结束 → 最终回答 / deliverables&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=2;spacingBottom=2;arcSize=8;fontSize=11;fontColor=#1f2937;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+                    <mxGeometry x="1060" y="610" width="360" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3note" value="&lt;b&gt;其他通道&lt;/b&gt;：POST /task/cancel 停止中断　·　POST /task/:id/message 续聊　·　GET /task/:id/history 历史回放　·　GET /skills 技能目录　·　GET /task/by-tab 任务认领　·　POST /mcp（可选 MCP Gateway）&lt;br&gt;事件流：面板首拍 GET /poll 校验，随后走 SSE /task/:id/stream；旧 relay 404 时自动回落长轮询" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=10;fontColor=#475569;fontSize=11;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="1035" width="1380" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="f1" value="① POST /task" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="P1" target="R2">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f2" value="② createSession / 提交首条消息" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="R2" target="D1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f3" value="注册工具 / 注入提示词" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="R2" target="R3">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f4" value="ctx.tools.register" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="R3" target="D2">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f5" value="工具调用" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="D1" target="D2">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f6" value="③ browser_* 入队" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="D2" target="RCmd">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="990" y="295"/>
+                            <mxPoint x="990" y="692"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="f7" value="⑥ 面板取走命令" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="RCmd" target="P7">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f8" value="页面执行" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="P7" target="P8">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f9" value="⑦ /command 回传 settle" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.77;entryDx=0;entryDy=0;" edge="1" parent="1" source="P8" target="RCmd">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="480" y="817"/>
+                            <mxPoint x="480" y="710"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="f10" value="工具调用写入 journal" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="D2" target="D3">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f11" value="⑤ 300ms 扫描" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="D3" target="R4">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f12" value="pushEnvelope" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="R4" target="R5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f13" value="⑧ SSE 帧 / 快照" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="R5" target="P6">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f14" value="turn/end" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="D3" target="D4">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="f15" value="user-questions/request 接管" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;dashed=1;exitX=0.8;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="D3" target="RAsk">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1350" y="540"/>
+                            <mxPoint x="990" y="540"/>
+                            <mxPoint x="990" y="910"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="f16" value="⑨ 快照 question ↔ /answer · /approval" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;strokeWidth=1.5;strokeColor=#475569;fontSize=10;fontColor=#334155;labelBackgroundColor=#ffffff;startArrow=classic;startFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="RAsk" target="P9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

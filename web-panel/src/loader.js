@@ -1754,7 +1754,10 @@ ${assetScripts}
     streamAnsEl = rec.el;
     streamAnsRec = rec;
     turnMdEl = rec.el;
-    if (changed) {
+    // 0.13.1（缺陷 #14）：回放同步连跑时 delta 的 60ms 防抖预览常被 final 的 clearTimeout 掐灭，
+    // changed=false 又不重绘，节点会以空白 .step.md 留在流里（表现为折叠条与最终回答之间的空行）。
+    // final 收尾时若节点仍无任何内容，必须补渲染最终文本
+    if (changed || !rec.el.hasChildNodes()) {
       renderStreamAnswerPreview(rec.el, text); // 先冻结最终文本预览，回合收口时 flushEnvelopeAnswer 再走渲染核心重排
     }
     regJsEl(ev?.js, rec.el);
@@ -1774,10 +1777,17 @@ ${assetScripts}
     }
     if (streamThinkEl === rec.el) streamThinkEl = null;
   }
-  function clearStreamAnswer() {
+  function clearStreamAnswer(keepEl = null) {
     if (streamAnsTimer) clearTimeout(streamAnsTimer);
     streamAnsTimer = 0;
-    invalidateStreamPreview(streamAnsEl);
+    const prevAns = streamAnsEl;
+    invalidateStreamPreview(prevAns);
+    // 0.13.1（缺陷 #14）：清理未收尾/被顶替的空白 .step.md 预览节点（keepEl 为 flush 即将复用的回答元素）
+    for (const el of stepsEl.querySelectorAll(".step.md")) {
+      if (el === keepEl || el.closest(".proc-box")) continue;
+      if (!el.hasChildNodes() && !streamPreviewTokens.has(el)) el.remove();
+    }
+    if (prevAns && prevAns !== keepEl && !prevAns.hasChildNodes()) prevAns.remove();
     streamAnsEl = null;
     streamAnsLast = "";
     streamAnsRec = null;
@@ -2135,6 +2145,7 @@ ${assetScripts}
   // task.events 就是 DSH SSE 同构信封数组，回放与增量消费走完全相同的渲染路径
   let envAnswer = null; // 回合交付缓冲（0.9.40 语义沿袭）：执行中不渲染，回合边界只交付最后一条
   let envAnswerJs = null; // 缓冲回答所属事件的 journal seq：交付落地时登记，压缩折叠可定位
+  let envAnswerSid = ""; // 缓冲回答所属流的稳定 id（0.13.2 缺陷 #15：final 与自身 delta 同一流不得再折进过程行）
   const toolCallNames = new Map(); // callId → 工具名（tool/call 登记，tool/result 报错行标注归属工具）
   const toolCallRows = new Map(); // callId → 调用行元素（tool/call 创建，tool/result 原地改状态）
   // 本回合产物文件（0.10.24 登记，0.10.27 收窄为「已创建」+ present 显式交付）：用户明确不要「已编辑」
@@ -2249,7 +2260,7 @@ ${assetScripts}
       if (streamAnsEl?.isConnected) {
         // 适配器流式回答的最终落定：复用流式元素，走渲染核心重排（不产生第二段回答）
         mdEl = streamAnsEl;
-        clearStreamAnswer();
+        clearStreamAnswer(mdEl);
         mdEl.replaceChildren(); // 清掉 marked 流式预览，避免渲染核心追加后正文重复
         const ansText = envAnswer;
         // 等渲染核心落定后再补纯文本图片路径：避免核心已渲染的 md 图与兜底图重复
@@ -2261,6 +2272,7 @@ ${assetScripts}
       regJsEl(ansJs, mdEl);
       envAnswer = null;
       envAnswerJs = null;
+      envAnswerSid = "";
     }
     clearStreamAnswer();
     const files = turnDelivs.size ? [...turnDelivs.values()] : null;
@@ -2428,10 +2440,17 @@ ${assetScripts}
         } else if (b?.type === "text") {
           const t = String(b?.text ?? "").trim();
           if (!t) return;
-          if (!isDelta && envAnswer && STEP_IMG_MD_RE.test(envAnswer)) addStep(envAnswer, false, "proc");
+          const sid = stream ? streamBlockId(stream, bi, "text") : "";
+          // 0.13.2（缺陷 #15）：final 到达时 envAnswer 往往已是同一流的 delta 文本（含本地图 markdown
+          // 的报告会命中 STEP_IMG_MD_RE），会把报告自身再 addStep 进过程行、折进 proc-box 且可见回答位
+          // 无报告无图。仅当被顶掉的是另一条消息的回答时才落过程行兜底
+          const sameStream = !!sid && sid === envAnswerSid;
+          if (!isDelta && envAnswer && !sameStream && envAnswer !== t && STEP_IMG_MD_RE.test(envAnswer)) {
+            addStep(envAnswer, false, "proc");
+          }
           envAnswer = t;
           envAnswerJs = ev.js;
-          const sid = stream ? streamBlockId(stream, bi, "text") : "";
+          envAnswerSid = sid;
           if (isDelta) {
             // delta：累积正文立即增量覆盖渲染当前回答区
             updateStreamAnswer(t, sid);
@@ -3653,6 +3672,7 @@ ${assetScripts}
     clearStreamAnswer(); // 流式回答预览态随会话切换/新开一并清空
     envAnswer = null; // 回合交付缓冲随会话切换/新开清空，避免上一会话未落定回答被 flush 到新会话
     envAnswerJs = null;
+    envAnswerSid = "";
     turnDelivs.clear();
     curThink = null;
     activeTaskId = 0;
@@ -3687,6 +3707,7 @@ ${assetScripts}
     clearStreamAnswer();
     envAnswer = null;
     envAnswerJs = null;
+    envAnswerSid = "";
     turnDelivs.clear();
     curThink = null;
     turnNo = 0;
