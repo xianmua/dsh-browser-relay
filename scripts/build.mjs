@@ -8,7 +8,7 @@
 // 构建前先跑 gen-styles.mjs 生成样式。
 
 import { build } from 'esbuild'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -119,6 +119,15 @@ for (const dir of pluginDirs) {
   }
 }
 writeFileSync(join(pluginsOutRoot, 'manifest.json'), JSON.stringify(pluginManifest, null, 2) + '\n')
+
+// 原生模式配置文件（可选）：plugins/native/config.js → panel/plugins/native/config.js
+// 面板启动时按固定路径动态加载，存在即作为原生模式默认配置（不进下拉清单）
+const nativeCfgSrc = join(pluginsSrcRoot, 'native', 'config.js')
+if (existsSync(nativeCfgSrc)) {
+  mkdirSync(join(pluginsOutRoot, 'native'), { recursive: true })
+  copyFileSync(nativeCfgSrc, join(pluginsOutRoot, 'native', 'config.js'))
+  console.log('原生配置文件 → panel/plugins/native/config.js')
+}
 
 // 扩展 manifest 版本号自动跟随 package.json（此前 0.7.36~0.7.55 均漏升，Chrome 扩展页一直显示 0.7.35）
 const manifestPath = join(ROOT,'extension/manifest.json')

@@ -98,7 +98,7 @@ location /your-proxy/ {
 # 远程机器 relay-patch.yml
 - id: dsh-browser-relay
   config:
-    host: 0.0.0.0        # 唯一必改项：允许局域网访问（默认 127.0.0.1 仅本机，旧版不识别此配置）
+    host: 0.0.0.0        # 允许局域网访问（默认已监听 0.0.0.0；旧版默认 127.0.0.1 且不识别此配置）
     # port: 9916         # 可省，默认 9916
     # token: xxx         # 可省，自动生成到远程 ~/.dsh/browser-relay-token
 ```

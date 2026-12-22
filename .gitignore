@@ -4,6 +4,7 @@ node_modules/
 .verify-tmp/
 plugins/adapters/
 plugins/v48/
+plugins/native/
 .trae/
 dist/
 tests/

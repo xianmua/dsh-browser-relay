@@ -4,7 +4,7 @@
 // 行为差异经 env.js 的 isExt 分支处理；仅 page-agent 的 import 用构建期 IS_EXT 常量折叠。
 
 import { DEFAULTS } from "./config.js";
-import { isExt, cfgOverrides, cfgSave, cfgClear } from "./env.js";
+import { isExt, siteOrigin, cfgOverrides, cfgSave, cfgClear } from "./env.js";
 import { parseWorkspaceMap, normalizeLoc, matchRoute } from "./wsroute.js"; // normalizeLoc/matchRoute 供 submit 接线用
 import { AI_LEVELS, BROWSER_TOOLS } from "../../lib/ai-levels.js"; // 适配器页面操作档位白名单单一事实源
 import { STREAM_PHASES, streamBlockId } from "../../lib/stream-protocol.js"; // 统一标准流协议（relay 与适配器共用）
@@ -203,6 +203,45 @@ async function loadAdapter(id) {
     adapterCache.set(id, { error: err });
     throw err;
   }
+}
+
+// ---------- 原生模式配置文件（plugins/native/config.js，可选）----------
+// 存在时其默认导出作为原生模式的默认配置（优先级：设置面板本机覆盖 > data-* 挂载参数 > 本文件 > 内置 DEFAULTS）
+function normalizeNativeConfig(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const str = (v) => (typeof v === "string" ? v.trim() : "");
+  if (str(raw.baseURL)) out.baseURL = str(raw.baseURL);
+  const token = str(raw.apiKey) || str(raw.token);
+  if (token) out.apiKey = token;
+  if (typeof raw.workspace === "string") out.workspace = raw.workspace;
+  if (typeof raw.customPrompt === "string") out.customPrompt = raw.customPrompt;
+  if (str(raw.aiLevel)) out.aiLevel = str(raw.aiLevel);
+  if (typeof raw.showFx === "boolean") out.showFx = raw.showFx;
+  if (str(raw.adapterId)) out.adapterId = str(raw.adapterId);
+  if (raw.adapterSettings && typeof raw.adapterSettings === "object" && !Array.isArray(raw.adapterSettings))
+    out.adapterSettings = raw.adapterSettings;
+  return out;
+}
+let nativeConfigPromise = null;
+function loadNativeConfig() {
+  if (isExt) return Promise.resolve({});
+  if (nativeConfigPromise) return nativeConfigPromise;
+  nativeConfigPromise = (async () => {
+    const root = pluginRootUrl();
+    if (!root) return {};
+    const url = `${root}native/config.js`;
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) return {}; // 未放原生配置文件：静默跳过
+      const mod = await import(url);
+      return normalizeNativeConfig(mod?.default);
+    } catch (e) {
+      console.warn("[dsh-assistant] 原生配置文件加载失败（plugins/native/config.js）：", e);
+      return {};
+    }
+  })();
+  return nativeConfigPromise;
 }
 
 // ---------- DSH 渲染核心（core/dsh-md-core.js）按需加载 ----------
@@ -445,6 +484,13 @@ export function mountPanel(init = {}) {
       .step.me .att-row img { max-width: 130px; max-height: 92px; border-radius: 6px; cursor: zoom-in; display: block; }
       .step.me .att-row .fchip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.14); color: #9ecbff; cursor: pointer; text-decoration: none; }
       .step.me .att-row .fchip:hover { background: rgba(255,255,255,.22); }
+      /* 提问卡选项气泡（0.11.45，对齐 DSH QuestionReplyBubble）：题干次要色 + 答案主色 */
+      .step.me.q-reply { text-align: left; }
+      .q-reply .qr-list { margin: 0; }
+      .q-reply .qr-list > div + div { margin-top: 10px; }
+      .q-reply .qr-q { display: grid; gap: 2px; color: rgba(255,255,255,.62); font-size: 12px; }
+      .q-reply .qr-h { font-size: 11px; }
+      .q-reply .qr-a { margin: 3px 0 0; color: #fff; }
       /* 执行中已完成的工具行（0.10.28）：流内隐藏防「已完成」小字刷屏；折叠条收拢时移除该类恢复 */
       .steps .step.done-hide { display: none; }
       /* 回合产物文件行（回答下方常驻，0.10.27）：pill chip 对齐附件观感，替代裸蓝链接 */
@@ -1213,6 +1259,120 @@ ${assetScripts}
     row.className = "att-row";
     for (const att of atts) row.appendChild(attChipEl(att));
     bubble.appendChild(row);
+  }
+  // 提问卡回答（选项气泡，0.11.45）：对齐 DSH QuestionReplyView——保留右侧用户气泡，气泡内按「题干（次要色）+ 答案」展示。
+  // 数据双兼容：relay 合成 question-reply（source 带 questions/answers）与 DSH journal user-question-reply（正文为 JSON）。
+  function questionReplyOf(nd) {
+    const msg = nd?.message ?? nd ?? {};
+    const src = msg.source && typeof msg.source === "object" ? msg.source : {};
+    const kind = String(src.kind ?? "");
+    if (kind !== "question-reply" && kind !== "user-question-reply") return null;
+    const blocks = Array.isArray(msg.content) ? msg.content : [];
+    const text = blocks
+      .filter((b) => b?.type === "text")
+      .map((b) => String(b.text ?? ""))
+      .join("")
+      .trim();
+    let rawQ = Array.isArray(src.questions) ? src.questions : [];
+    let rawA = Array.isArray(src.answers) ? src.answers : [];
+    if (!rawQ.length) {
+      try {
+        const v = JSON.parse(text);
+        if (v && typeof v === "object" && Array.isArray(v.questions)) {
+          rawQ = v.questions;
+          rawA = Array.isArray(v.answers) ? v.answers : [];
+        }
+      } catch {
+        /* 非 JSON 正文（旧事件/纯文本）：按原文本气泡显示 */
+      }
+    }
+    const questions = [];
+    for (const q of rawQ) {
+      if (!q || typeof q.id !== "string" || typeof q.question !== "string") continue;
+      questions.push({ id: q.id, question: q.question, ...(typeof q.header === "string" ? { header: q.header } : {}) });
+    }
+    const answers = [];
+    for (const a of rawA) {
+      if (!a || typeof a.id !== "string" || !Array.isArray(a.selected)) continue;
+      answers.push({
+        id: a.id,
+        selected: a.selected.filter((x) => typeof x === "string"),
+        ...(typeof a.custom === "string" ? { custom: a.custom } : {}),
+      });
+    }
+    if (!questions.length && !text) return null;
+    return { questions, answers, text };
+  }
+  // 单题答案值：已选项 + 非空自定义答案（DSH replyAnswerValues 同口径）
+  function questionReplyValues(qr, id) {
+    const a = qr.answers.find((x) => x.id === id);
+    const custom = a?.custom?.trim() ?? "";
+    return [...(a?.selected ?? []), ...(custom ? [custom] : [])];
+  }
+  // 复制文本：与 DSH replyClipboardText 同口径（题头 — 题干换行 回答：选项），无结构时回退原文
+  function questionReplyClipboard(qr) {
+    if (!qr.questions.length) return qr.text;
+    return qr.questions
+      .map((q) => {
+        const vals = questionReplyValues(qr, q.id);
+        const heading = q.header && q.header !== q.question ? `${q.header} — ${q.question}` : q.question;
+        const answer = vals.length ? `回答：${vals.join(", ")}` : "已跳过";
+        return `${heading}\n${answer}`;
+      })
+      .join("\n\n");
+  }
+  function addQuestionReplyBubble(qr, ts) {
+    curThink = null;
+    const el = document.createElement("div");
+    el.className = "step me q-reply";
+    if (!qr.questions.length) {
+      el.textContent = qr.text;
+    } else {
+      const dl = document.createElement("dl");
+      dl.className = "qr-list";
+      for (const q of qr.questions) {
+        const item = document.createElement("div");
+        item.className = "qr-item";
+        const dt = document.createElement("dt");
+        dt.className = "qr-q";
+        if (q.header && q.header !== q.question) {
+          const h = document.createElement("span");
+          h.className = "qr-h";
+          h.textContent = q.header;
+          dt.appendChild(h);
+        }
+        const qt = document.createElement("span");
+        qt.textContent = q.question;
+        dt.appendChild(qt);
+        const dd = document.createElement("dd");
+        dd.className = "qr-a";
+        const vals = questionReplyValues(qr, q.id);
+        dd.textContent = vals.length ? vals.join(", ") : "已跳过";
+        item.append(dt, dd);
+        dl.appendChild(item);
+      }
+      el.appendChild(dl);
+    }
+    stepsEl.appendChild(el);
+    const meTime = document.createElement("div");
+    meTime.className = "me-time";
+    meTime.textContent = new Date(ts || Date.now()).toTimeString().slice(0, 5);
+    const meCopy = document.createElement("button");
+    meCopy.className = "me-copy";
+    meCopy.title = "复制";
+    meCopy.setAttribute("aria-label", "复制");
+    meCopy.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    meCopy.addEventListener("click", async () => {
+      await copyText(questionReplyClipboard(qr));
+      meCopy.title = "已复制";
+      setTimeout(() => (meCopy.title = "复制"), 1200);
+    });
+    meTime.appendChild(meCopy);
+    stepsEl.appendChild(meTime);
+    if (liveLine) stepsEl.appendChild(liveLine); // 占位行动态行仍留在流程末尾
+    stepsEl.scrollTop = stepsEl.scrollHeight;
+    return el;
   }
   // 回合尾产物文件卡行（0.10.24，0.10.27 收窄）：仅「已创建」新文件 + present 显式交付（不要「已编辑」
   // 中间文件），由 finalizeTurnEnd 等内容稳定后插在最终回答段之后（用户要求：文件列表放对话后面）。
@@ -2192,6 +2352,16 @@ ${assetScripts}
       sawTurnStart = true;
     }
     if (ev.type === "user/message") {
+      // 提问卡回答（选项气泡，0.11.45）：发生在同一回合内 agent 等回答的中间交互，不是新回合边界——
+      // 不能提前 flushEnvelopeAnswer/finalizeTurnEnd（否则中间回答提前收尾、交付文件行错挂到中间，
+      // 最终回答被拆到折叠条后面），也不重置回合首末时间/回合号。气泡本体保留，按 DSH 问题与回答样式渲染
+      const qr = questionReplyOf(nd);
+      if (qr) {
+        streamThinkEl = null;
+        regJsEl(ev.js, addQuestionReplyBubble(qr, ts));
+        applySurfaceOp(ev);
+        return;
+      }
       streamThinkEl = null; // 新回合：思考块重新起段
       flushEnvelopeAnswer(true); // 上一回合交付先落地（collapseProcess 用旧首末时间算耗时），再开新回合气泡
       if (!sawTurnStart) turnNo++; // 无 turn/start 的事件流：用户消息即回合边界
@@ -2595,9 +2765,10 @@ ${assetScripts}
   // 配置优先级：覆盖层（扩展=chrome.storage / 页面=localStorage）> zip 注入(扩展)/mountPanel(init)(页面) > 默认值
   async function readCfg() {
     if (!isExt) await loadPluginManifest(); // 先保证插件清单就绪，避免已保存的适配器 id 在清单未到时误回落 native
+    const nativeCfg = await loadNativeConfig(); // plugins/native/config.js（可选）：原生模式默认配置
     const o = await cfgOverrides();
     const zip = isExt ? globalThis.DEFAULTS : null; // zip 注入 config.js 先于本脚本加载
-    const cfg = { ...DEFAULTS, ...INIT }; // init 含 script 标签 data-* 自动挂载传入的 token/baseURL，必须参与合并
+    const cfg = { ...DEFAULTS, ...nativeCfg, ...INIT }; // init 含 script 标签 data-* 自动挂载传入的 token/baseURL，必须参与合并
     if (zip?.baseURL) cfg.baseURL = zip.baseURL;
     if (zip?.apiKey) cfg.apiKey = zip.apiKey; // zip 注入的 token 权威，storage 残留值不得覆盖
     // baseURL/token 允许覆盖层切换远程 relay，留空回落 init/默认值
@@ -2612,6 +2783,7 @@ ${assetScripts}
     // 会话级显式设置优先；未设置（空）回落页面全局
     cfg.showFx = sessFx !== "" ? sessFx === "1" : o.showFx === true || cfg.showFx === true;
     cfg.workspace = o.workspace || cfg.workspace;
+    cfg.workspaceRaw = cfg.workspace; // 保留原始串（含 JSON 映射串）供设置面板回显；下面命中映射时 workspace 会被置空
     // data-workspace 传 JSON「路由→目录」映射时改挂 workspaceMap（多模块多工作空间）；解析失败 warn 后回退单路径
     const wsParsed = parseWorkspaceMap(cfg.workspace);
     if (wsParsed.map) {
@@ -2636,8 +2808,168 @@ ${assetScripts}
     nativeRelayReady = cfg.relayTarget.ready;
     return cfg;
   }
+  // 扩展版经 background SW 发起普通 REST：页面源对 127.0.0.1 的请求在 HTTP 非安全上下文会被 Chrome LNA 拦截
+  function extRestFetch(url, init) {
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage(
+          { type: "relay-fetch", url, method: init.method, headers: init.headers, body: init.body },
+          (res) => {
+            const le = chrome.runtime.lastError;
+            if (le) return reject(new TypeError(`Failed to fetch: ${le.message || "扩展后台无响应"}`));
+            if (!res) return reject(new TypeError("Failed to fetch: 扩展后台无响应"));
+            if (res.error) return reject(new TypeError(`Failed to fetch: ${res.error}`));
+            const nullBody = res.status === 204 || res.status === 205 || res.status === 304;
+            resolve(
+              new Response(nullBody ? null : res.body ?? "", {
+                status: res.status,
+                statusText: res.statusText || "",
+                headers: res.contentType ? { "content-type": res.contentType } : {},
+              }),
+            );
+          },
+        );
+      } catch (e) {
+        reject(new TypeError(`Failed to fetch: ${String(e?.message ?? e)}`));
+      }
+    });
+  }
+
+  // 扩展版经 background Port 读取 SSE：SW fetch 后逐块回传字符串，这里组装成标准 Response 流交给现有解析逻辑
+  function extSseFetch(url, { headers, signal } = {}) {
+    return new Promise((resolve, reject) => {
+      let port;
+      try {
+        port = chrome.runtime.connect({ name: "dsh-relay-sse" });
+      } catch (e) {
+        reject(new TypeError(`Failed to fetch: ${String(e?.message ?? e)}`));
+        return;
+      }
+      let settled = false; // 是否已 resolve 出 Response
+      let finished = false; // 流已收尾/已中断
+      let portClosed = false; // Port 只需断开一次
+      let ctrl = null;
+      const enc = new TextEncoder();
+      const closePort = (sendAbort) => {
+        if (portClosed) return;
+        portClosed = true;
+        try {
+          if (sendAbort) port.postMessage({ type: "abort" });
+        } catch {}
+        try {
+          port.disconnect();
+        } catch {}
+      };
+      const stop = (sendAbort) => {
+        finished = true;
+        closePort(sendAbort);
+      };
+      const stream = new ReadableStream({
+        start(c) {
+          ctrl = c;
+        },
+        cancel() {
+          stop(true);
+        },
+      });
+      port.onMessage.addListener((m) => {
+        if (!m || typeof m !== "object") return;
+        if (m.type === "open") {
+          if (settled) return;
+          settled = true;
+          const nullBody = m.status === 204 || m.status === 205 || m.status === 304;
+          const respHeaders = m.contentType ? { "content-type": m.contentType } : {};
+          if (m.status >= 200 && m.status < 300 && !nullBody && m.body === undefined) {
+            resolve(new Response(stream, { status: m.status, statusText: m.statusText || "", headers: respHeaders }));
+          } else {
+            // HTTP 错误响应按真实 Response 回传（调用方需读 404/403 等业务语义与 error 详情）
+            finished = true;
+            try {
+              ctrl?.close();
+            } catch {}
+            closePort(false);
+            resolve(new Response(nullBody ? null : m.body ?? "", { status: m.status, statusText: m.statusText || "", headers: respHeaders }));
+          }
+          return;
+        }
+        if (m.type === "chunk") {
+          if (!finished && m.data) {
+            try {
+              ctrl?.enqueue(enc.encode(m.data));
+            } catch {}
+          }
+          return;
+        }
+        if (m.type === "end") {
+          if (!finished) {
+            finished = true;
+            try {
+              ctrl?.close();
+            } catch {}
+          }
+          closePort(false);
+          return;
+        }
+        if (m.type === "error") {
+          if (!settled) {
+            settled = true;
+            finished = true;
+            reject(new TypeError(`Failed to fetch: ${m.message || "network error"}`));
+          } else if (!finished) {
+            finished = true;
+            try {
+              ctrl?.error(new TypeError(`Failed to fetch: ${m.message || "network error"}`));
+            } catch {}
+          }
+          closePort(false);
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        if (!settled) {
+          settled = true;
+          finished = true;
+          reject(new TypeError("Failed to fetch: 扩展后台连接已断开"));
+        } else if (!finished) {
+          finished = true;
+          try {
+            ctrl?.close();
+          } catch {}
+        }
+      });
+      const onAbort = () => {
+        if (!settled) {
+          settled = true;
+          finished = true;
+          reject(new TypeError("Aborted"));
+        } else if (!finished) {
+          finished = true;
+          try {
+            ctrl?.close();
+          } catch {}
+        }
+        closePort(true); // finished 已置位，直接发 abort 并断开（stop 会早退）
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      try {
+        port.postMessage({ type: "start", url, headers: headers || {} });
+      } catch (e) {
+        stop(false);
+        if (!settled) {
+          settled = true;
+          reject(new TypeError(`Failed to fetch: ${String(e?.message ?? e)}`));
+        }
+      }
+    });
+  }
+
   async function rawFetch(path, opts = {}) {
-    const { relayMode, ...fetchOpts } = opts;
+    const { relayMode, stream: wantStream, ...fetchOpts } = opts;
     const cfg = await readCfg();
     const target =
       relayMode && normModeId(relayMode) !== cfg.relayModeId
@@ -2650,15 +2982,23 @@ ${assetScripts}
     // 注意：登记簿拉取（mergeRemoteSessions）绝不能挂在这里——api 是全请求出口，
     // 而 mergeRemoteSessions 内部也调 api，挂这里 = 无限互递归，页面秒吃数 GB 内存后 OOM（0.8.12~0.8.14 实际事故）。
     // 已移至 mountPanel 末尾启动段一次性调用。
-    return fetch(`${target.baseURL}${path}`, {
+    const url = `${target.baseURL}${path}`;
+    const headers = {
+      ...(target.token
+        ? { authorization: `Bearer ${target.token}`, "x-relay-token": target.token }
+        : {}), // token 留空 = 代理鉴权模式：凭据由后端代理统一注入，前端不暴露口令；x-relay-token 供 relay 在代理改写 Authorization 时仍校验显式口令
+      ...(fetchOpts.body ? { "content-type": "application/json" } : {}),
+    };
+    // 扩展版：所有 relay 请求下沉到 background SW 发出（不受页面源 CORS/CSP/LNA 限制）
+    if (isExt) {
+      return wantStream
+        ? extSseFetch(url, { headers, signal: fetchOpts.signal })
+        : extRestFetch(url, { method: fetchOpts.method || "GET", headers, body: fetchOpts.body });
+    }
+    return fetch(url, {
       ...fetchOpts,
       cache: "no-store", // 长轮询/结果回传绝不吃缓存：旧快照 command 重投会造成 410 死循环（0.10.29 实测）
-      headers: {
-        ...(target.token
-          ? { authorization: `Bearer ${target.token}`, "x-relay-token": target.token }
-          : {}), // token 留空 = 代理鉴权模式：凭据由后端代理统一注入，前端不暴露口令；x-relay-token 供 relay 在代理改写 Authorization 时仍校验显式口令
-        ...(fetchOpts.body ? { "content-type": "application/json" } : {}),
-      },
+      headers,
     });
   }
   async function api(path, opts = {}) {
@@ -2677,6 +3017,7 @@ ${assetScripts}
     );
 
   const pageKey = () => location.host + location.pathname; // 经验 key，去 query 防单据 id 碎片化
+  const siteId = siteOrigin(); // 站点标识（origin）：配置覆盖与会话列表按站点隔离（RM/IPM 不同域不串用）
 
   // 会话归属标识（0.11.3）：存 localStorage 的随机串，标在本浏览器新建的会话上。会话列表默认只显示
   // 「本工作区 + 本浏览器新建」的会话；没有归属的旧会话照常显示（否则升级后历史会话全部消失）
@@ -3587,19 +3928,17 @@ ${assetScripts}
   // ---------- 历史会话列表：面板发起过的会话存 localStorage，点开切换并回放历史 ----------
   const SESS_KEY = "dshAiSessions"; // [{sessionId, taskId, title, prompt, fx, ts}]，taskId 可能因 relay 重启重挂后变化
   const SESS_CAP = 100;
-  let sessPrompt = sessionStorage.getItem("dshAiSessPrompt") || ""; // 会话级 prompt：随会话保存切换，新会话清空；提交时拼接在页面全局 prompt 后
   let sessFx = sessionStorage.getItem("dshAiSessFx") ?? ""; // 会话级特效："1"/""（空=回落页面全局配置）
   function setSessField(key, storeKey, v) {
     v = String(v ?? "");
     sessionStorage.setItem(storeKey, v);
     if (activeSessionId) {
       const entry = loadSessionList().find((s) => s.sessionId === activeSessionId);
-      // 值没变不回写：认领/切换会话链路会重放 setSessPrompt/setSessFx，无条件保存 = 每次页面刷新都白 POST 一次登记簿（0.9.9）
+      // 值没变不回写：认领/切换会话链路会重放 setSessFx，无条件保存 = 每次页面刷新都白 POST 一次登记簿（0.9.9）
       if (entry && (entry[key] ?? "") !== v) saveSessionEntry({ ...entry, [key]: v });
     }
     return v;
   }
-  const setSessPrompt = (v) => (sessPrompt = setSessField("prompt", "dshAiSessPrompt", v));
   const setSessFx = (v) => (sessFx = setSessField("fx", "dshAiSessFx", v));
   function loadSessionList() {
     try {
@@ -3611,9 +3950,10 @@ ${assetScripts}
   }
   function saveSessionEntry(entry) {
     const prev = loadSessionList().find((s) => s.sessionId === entry.sessionId);
-    if (prev && entry.prompt === undefined) entry.prompt = prev.prompt; // 未显式给 prompt 时保留旧值（切换回放路径）
-    if (prev && entry.fx === undefined) entry.fx = prev.fx; // 同上，特效会话级值
+    if (prev && entry.fx === undefined) entry.fx = prev.fx; // 未显式给 fx 时保留旧值，特效会话级值
     if (!entry.owner) entry.owner = prev?.owner || ownerId; // 归属只在新建时定：已有会话被别人续聊/改设置不转移归属
+    if (!entry.site && prev?.site) entry.site = prev.site; // 站点归属保持原值
+    else if (!entry.site && !prev) entry.site = siteId; // 新建会话固定归属当前站点（RM/IPM 不同域不串场）
     if (prev && entry.adapterId === undefined) entry.adapterId = prev.adapterId; // 会话归属模式只在新建时定，切换全局模式不改变已有会话
     if (prev && entry.aiLevel === undefined) entry.aiLevel = prev.aiLevel; // 适配器会话档位随会话保存
     const list = loadSessionList().filter((s) => s.sessionId !== entry.sessionId);
@@ -3637,7 +3977,9 @@ ${assetScripts}
       if (!target.ready) return;
       const dels = sessSyncDels;
       sessSyncDels = [];
-      const sessions = loadSessionList().filter((s) => normModeId(s.adapterId || "native") === mode);
+      const sessions = loadSessionList().filter(
+        (s) => normModeId(s.adapterId || "native") === mode && s.site === siteId,
+      );
       api("/sessions-registry", {
         method: "POST",
         body: JSON.stringify({ sessions, dels }),
@@ -3666,6 +4008,7 @@ ${assetScripts}
       const ws = String(resolveWs(cfg) || "").trim();
       const q = new URLSearchParams({ owner: ownerId, limit: String(sessLimit) });
       if (ws) q.set("ws", ws);
+      if (siteId) q.set("site", siteId); // 站点严格过滤：服务端只下发当前站点条目（无 site 旧条目不下发）
       const d = await api(`/sessions-registry?${q}`, { relayMode: mode });
       sessRemoteTotal = Number.isFinite(Number(d?.total)) ? Number(d.total) : 0;
       if (!Array.isArray(d?.sessions)) return;
@@ -3741,11 +4084,11 @@ ${assetScripts}
     const cfg = await readCfg();
     bgBusy = true;
     const ids = new Set(bgSess.keys());
-    if (all) for (const s of loadSessionList()) if (s.sessionId) ids.add(s.sessionId); // 抽屉打开：整列表对账一次
+    if (all) for (const s of loadSessionList()) if (s.sessionId && s.site === siteId) ids.add(s.sessionId); // 抽屉打开：整列表对账一次
     try {
       // 按会话所属模式分组查询：native 与 v48 等代理型分别请求各自 relay
       const groups = new Map();
-      const entries = new Map(loadSessionList().map((s) => [s.sessionId, s]));
+      const entries = new Map(loadSessionList().filter((s) => s.site === siteId).map((s) => [s.sessionId, s]));
       for (const sessionId of ids) {
         const s = entries.get(sessionId);
         const mode = normModeId(s?.adapterId || cfg.adapterId || "native");
@@ -3820,10 +4163,11 @@ ${assetScripts}
     const q = sessFilter.trim().toLowerCase();
     const list = loadSessionList().filter(
       (s) =>
+        s.site === siteId && // 站点隔离（0.11.43）：不同域名业务系统会话列表互不串场
         (s.ws || "") === ws &&
         isOwnSession(s) &&
         (s.adapterId && s.adapterId !== "native" ? s.adapterId : "native") === curMode &&
-        (!q || `${s.title || ""}\n${s.sessionId || ""}\n${s.prompt || ""}`.toLowerCase().includes(q)),
+        (!q || `${s.title || ""}\n${s.sessionId || ""}`.toLowerCase().includes(q)),
     );
     if (!list.length) {
       const empty = document.createElement("div");
@@ -3923,7 +4267,6 @@ ${assetScripts}
       bgSess.delete(activeSessionId);
       restorePending(activeSessionId);
       saveBg();
-      setSessPrompt(entry.prompt || "");
       setSessFx(entry.fx ?? "");
       const interrupted = !!sess.interrupted;
       if (interrupted) {
@@ -3965,7 +4308,6 @@ ${assetScripts}
       bgSess.delete(activeSessionId); // 切回的会话由面板直接跟随，不再按后台会话跟踪
       restorePending(activeSessionId);
       saveBg();
-      setSessPrompt(entry.prompt || ""); // 会话级 prompt 随会话切换
       setSessFx(entry.fx ?? ""); // 特效随会话切换
       sessionStorage.setItem("dshAiTask", String(d.taskId));
       chatMode = true; // 历史会话一律会话模式：可继续输入
@@ -4038,7 +4380,6 @@ ${assetScripts}
     resetTask();
     clearAttach(); // 清掉未发送的粘贴附件（blob 预览一并释放）
     activeSessionId = ""; // 新会话：会话级配置一并回落全局
-    setSessPrompt("");
     setSessFx("");
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el); // 卸载 DSH 渲染的 React root
     stepsEl.replaceChildren();
@@ -4277,7 +4618,6 @@ ${assetScripts}
       sessionId,
       taskId,
       title: task.slice(0, 200),
-      prompt: sessPrompt,
       fx: sessFx,
       ts: Date.now(),
       ws: cfg.workspace || "",
@@ -4464,7 +4804,7 @@ ${assetScripts}
           typeof adapter.getManual === "function"
             ? await adapter.getManual({ aiLevel })
             : String(adapter.manual ?? "");
-        const system = [manual, opts.customPrompt ?? cfg.customPrompt ?? "", sessPrompt]
+        const system = [manual, opts.customPrompt ?? cfg.customPrompt ?? ""]
           .filter(Boolean)
           .join("\n\n");
         // 执行一组页面操作指令：逐条翻译成 tool/call + tool/result 信封并回传结果
@@ -5008,7 +5348,7 @@ ${assetScripts}
           url: location.href,
           title: document.title,
           pageKey: pageKey(),
-          customPrompt: [customPrompt, sessPrompt].filter(Boolean).join("\n"), // 页面全局 + 会话级 拼接下发
+          customPrompt,
           aiLevel: aiLevel || "dsh",
           workspace: ws || "",
           tabKey,
@@ -5018,7 +5358,7 @@ ${assetScripts}
       activeTaskId = d.taskId;
       activeSessionId = d.sessionId;
       sessionStorage.setItem("dshAiTask", String(d.taskId));
-      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), prompt: sessPrompt, fx: sessFx, ts: Date.now(), ws: ws || "", adapterId: adapterId || "native" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）；adapterId=会话归属模式
+      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), fx: sessFx, ts: Date.now(), ws: ws || "", adapterId: adapterId || "native" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）；adapterId=会话归属模式
       cancelRequested = false;
       lastLocalSubmitAt = Date.now(); // 回显回声豁免窗口起点（见声明处注释）
       setRunning(true);
@@ -5323,7 +5663,7 @@ ${assetScripts}
           try {
             const r = await rawFetch(
               `/task/${taskId}/stream?after=${getAfter()}&tab=${encodeURIComponent(tabKey)}`,
-              { signal: ac.signal },
+              { signal: ac.signal, stream: true },
             );
             if (closed || myGen !== pollGen) {
               closeConn();
@@ -5440,10 +5780,6 @@ ${assetScripts}
   stopBtn.addEventListener("click", stop);
   retryBtnEl?.addEventListener("click", retryRelayNow);
   $(".settings").addEventListener("click", async () => {
-    if (isExt) {
-      chrome.runtime.sendMessage({ type: "open-options" });
-      return;
-    }
     if (setboxEl.classList.contains("show")) {
       setboxEl.classList.remove("show"); // 抽屉开合同会话列表：加/去 show
       return;
@@ -5462,19 +5798,21 @@ ${assetScripts}
     const scopeOptionsHtml = `<option value="dshonly">L0：纯 DSH（页面只读）</option><option value="none">L1：仅问答（页面只读）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}`;
     const nativeOnlyHtml = `<label class="s-native-only">Relay 地址</label><input class="s-url s-native-only" value="${esc(cfg.baseURL)}">
       <label class="s-native-only">Relay Token</label><input class="s-token s-native-only" value="${esc(cfg.apiKey)}">
-      <label class="s-native-only">工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws s-native-only" value="${esc(cfg.workspace)}" placeholder="/绝对路径/到/工作区">`;
+      <label class="s-native-only">工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws s-native-only" value="${esc(cfg.workspaceRaw || cfg.workspace)}" placeholder="/绝对路径/到/工作区">`;
     setboxEl.querySelector(".slist").innerHTML = `
+      <div class="diag">当前站点：${esc(siteId || "未知")}（保存仅对当前站点生效，优先于全局默认）</div>
       <label>relay模式（切换只影响新会话，不中断当前会话）</label><select class="s-adapter">${adapterOpts}</select>
       <div class="s-adapter-fields"></div>
       ${nativeOnlyHtml}
       <label>智能等级</label>
       <select class="s-scope">${scopeOptionsHtml}</select>
+      <label>自定义指令（站点级，留空回落全局默认）</label><textarea class="s-custom" placeholder="例如：填写日期一律用今天往前推一天的日期">${esc(cfg.customPrompt)}</textarea>
       <label>特效（会话级，随会话保存切换；未设置时回落页面全局）</label>
       <select class="s-fx"><option value="">未设置（回落全局）</option><option value="1">开（模拟光标 + 操作特效）</option><option value="0">关（静默执行）</option></select>
-      <label>本会话 prompt（随会话保存切换，与页面全局 prompt 拼接后随任务下发）</label><textarea class="s-prompt" placeholder="当前会话的专属要求，如输出格式、固定流程">${esc(sessPrompt)}</textarea>
       ${
-        `<div class="row2"><button class="save">保存</button><button class="clear">清除本机覆盖</button></div>`
+        `<div class="row2"><button class="save">保存</button><button class="clear">${isExt ? "清除当前站点覆盖" : "清除本机覆盖"}</button></div>`
       }
+      ${isExt ? `<div class="row2"><button class="clear open-global">扩展全局设置（未单独设置站点的页面生效）</button></div>` : ""}
       <div class="diag">面板 v${esc(PANEL_VERSION)} · 渲染核心${
         coreApi ? "已加载（DSH 管线）" : corePromise ? "加载中…" : "未加载（降级 marked 轻量渲染）"
       }</div>
@@ -5555,11 +5893,7 @@ ${assetScripts}
     void renderAdapterFields(cfg.adapterId);
     const fxEl = setboxEl.querySelector(".s-fx");
     if (fxEl) fxEl.value = sessFx;
-    // 会话级配置：prompt/特效输入即存（change 失焦触发），随会话保存切换；页面版同样可编辑
-    setboxEl.querySelector(".s-prompt").addEventListener("change", (e) => {
-      setSessPrompt(e.target.value);
-      setStatus("本会话 prompt 已更新");
-    });
+    // 会话级特效：输入即存（change 触发），随会话保存切换；页面版同样可编辑
     fxEl.addEventListener("change", (e) => {
       setSessFx(e.target.value);
       setStatus(e.target.value === "" ? "特效回落页面全局配置" : "本会话特效已更新");
@@ -5579,6 +5913,7 @@ ${assetScripts}
         token: v(".s-token"),
         workspace: v(".s-ws"),
         aiLevel: v(".s-scope"), // 特效已会话级，不进全局覆盖
+        customPrompt: v(".s-custom"),
         adapterId,
         adapterSettings,
       });
@@ -5586,11 +5921,14 @@ ${assetScripts}
       setboxEl.classList.remove("show");
       setStatus("已保存");
     });
-    // 清除全部本机覆盖，回落 zip 注入值 / mountPanel(init) / 默认值
-    setboxEl.querySelector(".clear").addEventListener("click", async () => {
+    // 清除当前站点本机覆盖，回落全局默认 / zip 注入值 / mountPanel(init) / 默认值
+    setboxEl.querySelector(".clear:not(.open-global)").addEventListener("click", async () => {
       await cfgClear();
       setboxEl.classList.remove("show");
       setStatus("已清除");
+    });
+    setboxEl.querySelector(".open-global")?.addEventListener("click", () => {
+      chrome.runtime.sendMessage({ type: "open-options" });
     });
   });
   setboxEl.querySelector(".sback").addEventListener("click", () => setboxEl.classList.remove("show"));
@@ -5806,7 +6144,6 @@ ${assetScripts}
         bgSess.delete(sess.sessionId);
         restorePending(sess.sessionId);
         saveBg();
-        setSessPrompt(adEntry.prompt || "");
         setSessFx(adEntry.fx ?? "");
         const interrupted = !!sess.interrupted;
         if (interrupted) {

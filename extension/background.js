@@ -42,6 +42,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'open-options') {
     chrome.runtime.openOptionsPage()
   }
+  // 扩展版 relay 普通 REST 代理：HTTP 内网页的页面源请求 127.0.0.1 会被 Chrome LNA 拦截
+  // （not a secure context / loopback），扩展 SW 凭 host_permissions 发出的请求不受该限制
+  if (msg?.type === 'relay-fetch') {
+    ;(async () => {
+      try {
+        const r = await fetch(msg.url, {
+          method: msg.method || 'GET',
+          headers: msg.headers || {},
+          body: msg.body,
+          cache: 'no-store',
+        })
+        const body = await r.text()
+        sendResponse({
+          status: r.status,
+          statusText: r.statusText,
+          contentType: r.headers.get('content-type') || '',
+          body,
+        })
+      } catch (e) {
+        sendResponse({ error: String(e?.message ?? e ?? 'network error') })
+      }
+    })()
+    return true
+  }
   // execute_js CSP 兜底：content script 的 eval 被页面 CSP 拦时走 debugger 注入（不受 CSP 限制）
   if (msg?.type === 'dsh-exec-js' && sender.tab?.id) {
     const target = { tabId: sender.tab.id }
@@ -67,4 +91,76 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     })()
     return true
   }
+})
+
+// 扩展版 relay SSE 代理：content script 经长连接 Port 请求 /task/:id/stream，
+// SW 发起 fetch 并读取 response.body 逐块转发；relay 15s 心跳帧同时防止 SW 空闲回收。
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'dsh-relay-sse') return
+  let ac = null
+  let closed = false
+  const safePost = (m) => {
+    if (closed) return
+    try {
+      port.postMessage(m)
+    } catch {
+      closed = true
+    }
+  }
+  const abort = () => {
+    closed = true
+    try {
+      ac?.abort()
+    } catch {}
+  }
+  port.onDisconnect.addListener(abort)
+  port.onMessage.addListener((msg) => {
+    if (closed || !msg || msg.type !== 'start' || ac) return
+    ac = new AbortController()
+    ;(async () => {
+      try {
+        const r = await fetch(msg.url, {
+          method: 'GET',
+          headers: msg.headers || {},
+          cache: 'no-store',
+          signal: ac.signal,
+        })
+        const contentType = r.headers.get('content-type') || ''
+        if (!r.ok) {
+          let body = ''
+          try {
+            body = await r.text()
+          } catch {}
+          safePost({ type: 'open', status: r.status, statusText: r.statusText, contentType, body })
+          safePost({ type: 'end' })
+          return
+        }
+        safePost({ type: 'open', status: r.status, statusText: r.statusText, contentType })
+        if (!r.body) {
+          safePost({ type: 'end' })
+          return
+        }
+        const reader = r.body.getReader()
+        const decoder = new TextDecoder()
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (closed) {
+            try {
+              await reader.cancel()
+            } catch {}
+            return
+          }
+          if (done) break
+          if (value?.length) {
+            const data = decoder.decode(value, { stream: true })
+            if (data) safePost({ type: 'chunk', data })
+          }
+        }
+        safePost({ type: 'end' })
+      } catch (e) {
+        if (closed || ac.signal.aborted) return
+        safePost({ type: 'error', message: String(e?.message ?? e ?? 'network error') })
+      }
+    })()
+  })
 })
