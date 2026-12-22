@@ -217,10 +217,9 @@ function normalizeNativeConfig(raw) {
   if (typeof raw.workspace === "string") out.workspace = raw.workspace;
   if (typeof raw.customPrompt === "string") out.customPrompt = raw.customPrompt;
   if (str(raw.aiLevel)) out.aiLevel = str(raw.aiLevel);
-  if (typeof raw.showFx === "boolean") out.showFx = raw.showFx;
   if (str(raw.adapterId)) out.adapterId = str(raw.adapterId);
-  if (raw.adapterSettings && typeof raw.adapterSettings === "object" && !Array.isArray(raw.adapterSettings))
-    out.adapterSettings = raw.adapterSettings;
+  if (raw.relaySettings && typeof raw.relaySettings === "object" && !Array.isArray(raw.relaySettings))
+    out.relaySettings = raw.relaySettings;
   return out;
 }
 let nativeConfigPromise = null;
@@ -697,6 +696,8 @@ export function mountPanel(init = {}) {
       .setbox .slist { padding: 10px 16px; font-size: 13px; }
       .setbox label { display: block; color: #999; font-size: 12px; margin: 6px 0 2px; }
       .setbox input, .setbox select, .setbox textarea { width: 100%; box-sizing: border-box; padding: 5px 8px; font-size: 13px; border: 1px solid #ddd; border-radius: 6px; font-family: inherit; background: #fff; color: #1a1a1a; color-scheme: light; }
+      .setbox input[readonly], .setbox select:disabled { background: #f5f5f5; color: #888; cursor: not-allowed; }
+      .setbox .row2 button:disabled { opacity: .45; cursor: not-allowed; }
       .setbox textarea { resize: vertical; min-height: 56px; }
       .setbox .row2 { display: flex; gap: 8px; margin-top: 8px; }
       .setbox .row2 button { flex: 1; padding: 6px 0; font-size: 13px; border-radius: 6px; cursor: pointer; }
@@ -1159,7 +1160,7 @@ ${assetScripts}
             readCfg().then((cfg) => {
               const t = cfg.relayTarget;
               if (!t?.ready) return;
-              window.open(
+              openPanelWindow(
                 `${t.baseURL}/file?taskId=${activeTaskId}&p=${encodeURIComponent(rel)}&token=${encodeURIComponent(t.token ?? "")}`,
                 "_blank",
               );
@@ -1232,7 +1233,7 @@ ${assetScripts}
         const t = cfg.relayTarget;
         if (!t?.ready) return;
         q.set("token", String(t.token ?? ""));
-        window.open(
+        openPanelWindow(
           `${t.baseURL}/attachment?${q.toString()}`,
           "_blank",
         );
@@ -1247,6 +1248,7 @@ ${assetScripts}
       .filter((b) => b?.type === "text")
       .map((b) => String(b.text ?? ""))
       .join("")
+      .replace(/【dsh-relay 档位提示】[\s\S]*?【\/dsh-relay 档位提示】/g, "")
       .trim();
     const atts = blocks
       .filter((b) => b?.attachment?.attachmentId)
@@ -1432,7 +1434,7 @@ ${assetScripts}
             const t = cfg.relayTarget;
             if (!t?.ready) return;
             q.set("token", String(t.token ?? ""));
-            window.open(`${t.baseURL}/attachment?${q.toString()}`, "_blank");
+            openPanelWindow(`${t.baseURL}/attachment?${q.toString()}`, "_blank");
           });
         });
       } else if (f.path) {
@@ -1444,7 +1446,7 @@ ${assetScripts}
           readCfg().then((cfg) => {
             const t = cfg.relayTarget;
             if (!t?.ready) return;
-            window.open(
+            openPanelWindow(
               `${t.baseURL}/file?taskId=${activeTaskId}&p=${encodeURIComponent(String(f.path))}&dl=1&token=${encodeURIComponent(t.token ?? "")}`,
               "_blank",
             );
@@ -2781,7 +2783,8 @@ ${assetScripts}
     return { modeId: "native", baseURL, token, ready, hint: ready ? "" : nativeConfigHint(cfg) };
   }
 
-  // 配置优先级：覆盖层（扩展=chrome.storage / 页面=localStorage）> zip 注入(扩展)/mountPanel(init)(页面) > 默认值
+  // 配置优先级：前端 JS 配置（plugins/native/config.js、data-*/mountPanel(init)、扩展 config.js）> 覆盖层（扩展=chrome.storage / 页面=localStorage）> 内置默认值
+  // 前端 JS 配置了哪一项，该项即锁定只读并以配置值为准（不再有 editable 开关）
   async function readCfg() {
     if (!isExt) await loadPluginManifest(); // 先保证插件清单就绪，避免已保存的适配器 id 在清单未到时误回落 native
     const nativeCfg = await loadNativeConfig(); // plugins/native/config.js（可选）：原生模式默认配置
@@ -2790,18 +2793,42 @@ ${assetScripts}
     const cfg = { ...DEFAULTS, ...nativeCfg, ...INIT }; // init 含 script 标签 data-* 自动挂载传入的 token/baseURL，必须参与合并
     if (zip?.baseURL) cfg.baseURL = zip.baseURL;
     if (zip?.apiKey) cfg.apiKey = zip.apiKey; // zip 注入的 token 权威，storage 残留值不得覆盖
-    // baseURL/token 允许覆盖层切换远程 relay，留空回落 init/默认值
-    cfg.baseURL = o.baseURL || cfg.baseURL;
-    cfg.apiKey = o.token || cfg.apiKey;
+    if (zip?.aiLevel) cfg.aiLevel = zip.aiLevel;
+    if (zip?.customPrompt) cfg.customPrompt = zip.customPrompt;
+    if (zip?.workspace) cfg.workspace = zip.workspace;
+    const pick = (v) => (typeof v === "string" ? v.trim() : "");
+    const sameURL = (a, b) => pick(a).replace(/\/+$/, "") === pick(b).replace(/\/+$/, "");
+    // 前端 JS 显式配置了哪些项：nativeCfg / mountPanel(init) 有非空值即锁定；
+    // 扩展 config.js 自带默认 baseURL/aiLevel，只有与内置默认不同（或注入了非空 token）才算显式配置
+    const lock = {
+      baseURL:
+        !!pick(nativeCfg?.baseURL) ||
+        !!pick(INIT.baseURL) ||
+        (!!pick(zip?.baseURL) && !sameURL(zip.baseURL, DEFAULTS.baseURL)),
+      token:
+        !!pick(nativeCfg?.apiKey ?? nativeCfg?.token) ||
+        !!pick(INIT.apiKey ?? INIT.token) ||
+        !!pick(zip?.apiKey),
+      workspace: !!pick(nativeCfg?.workspace) || !!pick(INIT.workspace) || !!pick(zip?.workspace),
+      aiLevel: !!pick(nativeCfg?.aiLevel) || !!pick(INIT.aiLevel) || (!!pick(zip?.aiLevel) && pick(zip.aiLevel) !== "dsh"),
+      adapterId: !!pick(nativeCfg?.adapterId) || !!pick(INIT.adapterId),
+    };
+    // 前端 JS 显式配置的适配器参数逐项锁定（nativeCfg / mountPanel 全局配置或 data-*）
+    const adapterSettingLock = {};
+    for (const src of [nativeCfg?.relaySettings, INIT.relaySettings]) {
+      if (src && typeof src === "object" && !Array.isArray(src)) for (const k of Object.keys(src)) adapterSettingLock[k] = true;
+    }
+    // 未锁定的项允许覆盖层切换（留空回落 init/默认值）；锁定的项忽略本机覆盖
+    if (!lock.baseURL) cfg.baseURL = o.baseURL || cfg.baseURL;
+    if (!lock.token) cfg.apiKey = o.token || cfg.apiKey;
     cfg.customPrompt = o.customPrompt || cfg.customPrompt;
     // 旧档位名迁移：read/browser/browserFx→page；页面版封顶 L4 且档位名必须合法（all/L5 等非法值→dsh）
-    cfg.aiLevel =
-      { read: "page", browser: "page", browserFx: "page" }[o.aiLevel] || o.aiLevel || cfg.aiLevel;
+    if (!lock.aiLevel) cfg.aiLevel = { read: "page", browser: "page", browserFx: "page" }[o.aiLevel] || o.aiLevel || cfg.aiLevel;
     if (!isExt && (cfg.aiLevel === "all" || !["none", "page", "site", "dsh", "dshonly"].includes(cfg.aiLevel)))
       cfg.aiLevel = "dsh";
-    // 会话级显式设置优先；未设置（空）回落页面全局
-    cfg.showFx = sessFx !== "" ? sessFx === "1" : o.showFx === true || cfg.showFx === true;
-    cfg.workspace = o.workspace || cfg.workspace;
+    lock.relaySettings = adapterSettingLock;
+    cfg.lockedFields = lock;
+    if (!lock.workspace) cfg.workspace = o.workspace || cfg.workspace;
     cfg.workspaceRaw = cfg.workspace; // 保留原始串（含 JSON 映射串）供设置面板回显；下面命中映射时 workspace 会被置空
     // data-workspace 传 JSON「路由→目录」映射时改挂 workspaceMap（多模块多工作空间）；解析失败 warn 后回退单路径
     const wsParsed = parseWorkspaceMap(cfg.workspace);
@@ -2812,14 +2839,14 @@ ${assetScripts}
     // data-transport 已随 0.10.13 删 SSE 通道失效：面板恒为纯长轮询，该属性保留读取但不再分流
     // 页面版无 panelBase（非 currentScript 挂载）时兜底用 relay 地址所在目录
     if (!isExt && !panelBase) panelBase = cfg.baseURL;
-    // relay 模式：未登记/扩展版回落 native；adapterSettings 覆盖层与默认值合并
+    // relay 模式：未登记/扩展版回落 native；relaySettings 覆盖层与默认值合并
     const knownAdapterIds = new Set(["native", ...adapterManifest.map((a) => a.id)]);
-    const rawAdapterId = String(o.adapterId || cfg.adapterId || "native").trim() || "native";
+    const rawAdapterId = String((lock.adapterId ? cfg.adapterId : o.adapterId || cfg.adapterId) || "native").trim() || "native";
     cfg.adapterId = !isExt && knownAdapterIds.has(rawAdapterId) ? rawAdapterId : "native";
-    cfg.adapterSettings = {
-      ...(cfg.adapterSettings && typeof cfg.adapterSettings === "object" ? cfg.adapterSettings : {}),
-      ...(o.adapterSettings && typeof o.adapterSettings === "object" ? o.adapterSettings : {}),
-    };
+    cfg.relaySettings = { ...(cfg.relaySettings && typeof cfg.relaySettings === "object" ? cfg.relaySettings : {}) };
+    for (const [k, v] of Object.entries(o.relaySettings && typeof o.relaySettings === "object" ? o.relaySettings : {})) {
+      if (!adapterSettingLock[k]) cfg.relaySettings[k] = v;
+    }
     currentAdapterId = cfg.adapterId;
     // 当前上下文（活跃会话/任务所属模式，否则全局所选模式）的有效 relay 配置
     cfg.relayModeId = resolveRelayModeId(cfg);
@@ -3060,7 +3087,7 @@ ${assetScripts}
       if (IS_EXT) await import(chrome.runtime.getURL("vendor/page-agent.js"));
       // 页面版与面板同域同世界，相对路径动态 import（构建期内联；复用 extension/vendor 唯一副本）
       else await import("../../extension/vendor/page-agent.js");
-      pc = new window.PageController({ enableMask: true, highlightLabelOpacity: 0 });
+      pc = new window.PageController({ highlightLabelOpacity: 0 });
     }
     return pc;
   }
@@ -3345,26 +3372,64 @@ ${assetScripts}
     });
   }
 
+  // 禁导航档位（L2 及以下）的 execute_js 静态拦截：导航/新开窗口/注入 iframe 一律拒绝
+  const NAV_JS_RE =
+    /(?:window\s*\.\s*open\s*\(|location\s*(?:\.\s*(?:href|pathname|search|hash)\b)?\s*=(?!=)|location\s*\.\s*(?:assign|replace)\s*\(|<iframe\b|createElement\s*\(\s*['"`]iframe['"`]|history\s*\.\s*(?:pushState|replaceState|go|back|forward)\s*\()/i;
+  // 禁导航档位点击前预检：指向其他页面或新标签页的链接直接拒绝（非链接交给主世界钩子兜底）
+  function noNavClickReason(el) {
+    const a = el?.closest?.("a[href]");
+    if (!a) return "";
+    const target = String(a.getAttribute("target") || "").toLowerCase();
+    if (target && target !== "_self")
+      return "智能等级限制：当前档位禁止导航，该链接会在新标签页/新窗口打开，已拦截。请仅基于当前页面完成任务。";
+    const raw = String(a.getAttribute("href") || "").trim();
+    if (!raw || /^(?:#|javascript:)/i.test(raw)) return "";
+    try {
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || u.pathname !== location.pathname || u.search !== location.search)
+        return "智能等级限制：当前档位禁止导航，该链接指向其他页面，已拦截。请仅基于当前页面完成任务。";
+    } catch {
+      /* 非法 URL 交给浏览器默认行为/主世界钩子处理 */
+    }
+    return "";
+  }
+  async function withNavGuard(noNav, fn) {
+    if (!noNav) {
+      setNavGuard(false);
+      return fn();
+    }
+    // 禁导航档位整段任务期间保持开启：跨世界点击事件/页面异步回调可能在本条命令返回后才触发
+    const already = navGuardOn;
+    setNavGuard(true);
+    if (!already) await new Promise((r) => setTimeout(r, 0)); // 等主世界钩子收到开启指令再执行命令
+    return fn();
+  }
+
   async function runTool(tool, args) {
     const c = await ensureController();
-    // 操作轨迹特效：独立开关 showFx，开启且档位≠L1（none）时显示模拟光标（hideMask 兜底收掉已展示的）
     const cfg = await readCfg();
-    const wantFx = cfg.showFx === true && cfg.aiLevel !== "none" && cfg.aiLevel !== "dshonly";
-    try {
-      if (wantFx) await c.showMask();
-      else await c.hideMask();
-    } catch {
-      /* 无 mask 不影响操作 */
-    }
+    // 面板侧按档位白名单再兜底一次（relay 已硬拦截顶层工具；这里补 batch 嵌套等运行时旁路）
+    const lvlDef = AI_LEVELS[cfg.aiLevel];
+    if (lvlDef?.allow && BROWSER_TOOLS.includes(tool) && !lvlDef.allow.browser.includes(tool))
+      return {
+        ok: false,
+        message: lvlDef.deny ? lvlDef.deny(tool) : `智能等级限制：当前档位不允许 ${tool}`,
+      };
+    const noNav = !!lvlDef?.allow && !lvlDef.allow.browser.includes("browser_navigate");
     switch (tool) {
       case "browser_get_state": {
         const st = await c.getBrowserState();
         return { ok: true, message: `${st.header}\n\n${st.content}\n\n${st.footer}` };
       }
       case "browser_click": {
-        const denied = await confirmOptionClick(c.selectorMap.get(args.index)?.ref);
+        const refEl = c.selectorMap.get(args.index)?.ref;
+        const denied = await confirmOptionClick(refEl);
         if (denied) return denied;
-        return wrap(await c.clickElement(args.index));
+        if (noNav) {
+          const blocked = noNavClickReason(refEl);
+          if (blocked) return { ok: false, message: blocked };
+        }
+        return withNavGuard(noNav, async () => wrap(await c.clickElement(args.index)));
       }
       case "browser_input": {
         const r = wrap(await c.inputText(args.index, args.text));
@@ -3393,7 +3458,13 @@ ${assetScripts}
       case "browser_fill_by_label":
         return fillByLabel(args.label, args.text);
       case "browser_execute_js": {
-        const r = wrap(await c.executeJavascript(args.code));
+        if (noNav && NAV_JS_RE.test(String(args.code ?? "")))
+          return {
+            ok: false,
+            message:
+              "智能等级限制：当前档位禁止导航（检测到 window.open / location 跳转 / iframe 注入 / history 导航代码，已拦截）。请仅基于当前页面完成任务。",
+          };
+        const r = wrap(await withNavGuard(noNav, () => c.executeJavascript(args.code)));
         if (!r.ok && /unsafe-eval|Content Security Policy|Refused to evaluate/i.test(r.message)) {
           // 页面 CSP 拦 eval：扩展版走 debugger 兜底（background Runtime.evaluate 不受 CSP 限制）
           if (isExt) {
@@ -3449,8 +3520,10 @@ ${assetScripts}
 
   // ---------- 原生弹窗拦截（dialog-hook.js 主世界钩子，任务期启用） ----------
   const dialogLog = [];
+  const navBlockLog = [];
   window.addEventListener("message", (e) => {
     if (e.data?.__dshDialog) dialogLog.push(e.data.__dshDialog);
+    if (e.data?.__dshNavBlock) navBlockLog.push(e.data.__dshNavBlock);
     // GenUI iframe 内容高度自适应
     if (e.data?.type === "genui-height" && typeof e.data.h === "number") {
       const f = [...stepsEl.querySelectorAll("iframe.genui-frame")].find(
@@ -3459,7 +3532,34 @@ ${assetScripts}
       if (f) f.style.height = `${Math.min(Math.max(e.data.h, 60), 2400)}px`;
     }
   });
-  const setDialogHook = (mode) => window.postMessage({ __dshDialogCtl: { mode } }, "*");
+  let navGuardOn = false;
+  let localOpenSaved = null;
+  function openPanelWindow(url, target = "_blank") {
+    const fn = localOpenSaved ? localOpenSaved.__dshOrig || localOpenSaved : window.open;
+    return fn.call(window, url, target);
+  }
+  function setNavGuard(on) {
+    if (navGuardOn === on) return;
+    navGuardOn = on;
+    window.postMessage({ __dshNavGuardCtl: { mode: on ? "on" : "off" } }, "*");
+    // 本世界 window.open 兜底：扩展版 content script 隔离世界里的 eval 不经过主世界钩子
+    if (on) {
+      if (!localOpenSaved) {
+        localOpenSaved = window.open;
+        window.open = function (...args) {
+          navBlockLog.push({ type: "window.open", url: String(args[0] ?? "").slice(0, 500) });
+          return null;
+        };
+      }
+    } else if (localOpenSaved) {
+      window.open = localOpenSaved;
+      localOpenSaved = null;
+    }
+  }
+  const setDialogHook = (mode) => {
+    window.postMessage({ __dshDialogCtl: { mode } }, "*");
+    if (mode === "off") setNavGuard(false); // 任务收尾/切会话时恢复页面导航
+  };
   // 取走本轮命令期间累积的弹窗记录，转成结果附注
   function drainDialogs(mark) {
     const lines = dialogLog.splice(mark).map((d) => {
@@ -3474,6 +3574,16 @@ ${assetScripts}
       return `${d.type}「${String(d.text).slice(0, 120)}」→ ${ans}`;
     });
     return lines.length ? `\n⚠️ 拦截到原生弹窗：${lines.join("；")}` : "";
+  }
+  // 禁导航档位拦截记录（dialog-hook 主世界钩子/本地 window.open 兜底捕获）
+  function drainNavBlocks(mark) {
+    const lines = navBlockLog.splice(mark).map((d) => {
+      const url = String(d.url ?? "");
+      return d.type === "window.open"
+        ? `window.open(${url.slice(0, 120)})`
+        : `点击链接跳转 ${url.slice(0, 120)}`;
+    });
+    return lines.length ? `\n⚠️ 禁导航已拦截：${lines.join("；")}` : "";
   }
 
   // 命令结果缓存（0.9.18）：命令投递是至少一次语义（回传才结算，重连/对账的快照会重发未结算命令），
@@ -3506,8 +3616,10 @@ ${assetScripts}
 
   async function executeCommand(cmd) {
     const mark = dialogLog.length;
+    const navMark = navBlockLog.length;
     const r = await executeCommandInner(cmd);
-    const note = drainDialogs(mark);
+    await new Promise((r) => setTimeout(r, 0)); // 等主世界 postMessage 拦截记录投递完再取走
+    const note = drainDialogs(mark) + drainNavBlocks(navMark);
     return note ? { ...r, message: r.message + note } : r;
   }
 
@@ -3583,7 +3695,7 @@ ${assetScripts}
       : null;
     return {
       adapterId,
-      settings: cfg.adapterSettings || {},
+      settings: cfg.relaySettings || {},
       session,
     };
   };
@@ -3665,7 +3777,7 @@ ${assetScripts}
       /* 清理失败不影响任务收尾 */
     }
   }
-  // 任务收尾共享重置：停止标志/输入态/弹窗钩子/高亮残留/模拟光标/提问卡一次清干净
+  // 任务收尾共享重置：停止标志/输入态/弹窗钩子/高亮残留/提问卡一次清干净
   function resetTask() {
     hideRelayRetry();
     killLiveLine(); // 清求索占位行：切会话/新开时旧循环虽停，占位行 DOM 会残留（0.10.28 全程不灭后必须显式清）
@@ -3690,11 +3802,6 @@ ${assetScripts}
     setDialogHook("off");
     clearHighlights();
     closeLeftoverPoppers(); // 顺手收掉残留下拉浮层
-    try {
-      pc?.hideMask(); // 收起模拟光标，交还页面给用户
-    } catch {
-      /* 清理失败不影响任务收尾 */
-    }
     hideQuestion();
     qCallId = ""; // 提问卡游标随会话清空：切回仍在等待回答的会话时，同一 callId 的卡要能重新画出
     hideApproval();
@@ -3810,8 +3917,9 @@ ${assetScripts}
       (loadSessionList().find((x) => x.taskId === activeTaskId) || {}).sessionId || ""; // 刷新后内存 sessionId 为空，从会话列表反查
     if (sid) {
       try {
+        const cfgNow = await readCfg().catch(() => ({}));
         const d = await api(
-          `/task/${activeTaskId}/history?sessionId=${encodeURIComponent(sid)}&tab=${encodeURIComponent(tabKey)}`,
+          `/task/${activeTaskId}/history?sessionId=${encodeURIComponent(sid)}&tab=${encodeURIComponent(tabKey)}&aiLevel=${encodeURIComponent(cfgNow.aiLevel || "")}`,
         );
         activeSessionId = sid;
         activeTaskId = d.taskId; // 重挂得到新 taskId
@@ -3947,20 +4055,8 @@ ${assetScripts}
     showMenu(items);
   }
   // ---------- 历史会话列表：面板发起过的会话存 localStorage，点开切换并回放历史 ----------
-  const SESS_KEY = "dshAiSessions"; // [{sessionId, taskId, title, prompt, fx, ts}]，taskId 可能因 relay 重启重挂后变化
+  const SESS_KEY = "dshAiSessions"; // [{sessionId, taskId, title, prompt, ts}]，taskId 可能因 relay 重启重挂后变化
   const SESS_CAP = 100;
-  let sessFx = sessionStorage.getItem("dshAiSessFx") ?? ""; // 会话级特效："1"/""（空=回落页面全局配置）
-  function setSessField(key, storeKey, v) {
-    v = String(v ?? "");
-    sessionStorage.setItem(storeKey, v);
-    if (activeSessionId) {
-      const entry = loadSessionList().find((s) => s.sessionId === activeSessionId);
-      // 值没变不回写：认领/切换会话链路会重放 setSessFx，无条件保存 = 每次页面刷新都白 POST 一次登记簿（0.9.9）
-      if (entry && (entry[key] ?? "") !== v) saveSessionEntry({ ...entry, [key]: v });
-    }
-    return v;
-  }
-  const setSessFx = (v) => (sessFx = setSessField("fx", "dshAiSessFx", v));
   function loadSessionList() {
     try {
       const list = JSON.parse(localStorage.getItem(SESS_KEY));
@@ -3971,7 +4067,6 @@ ${assetScripts}
   }
   function saveSessionEntry(entry) {
     const prev = loadSessionList().find((s) => s.sessionId === entry.sessionId);
-    if (prev && entry.fx === undefined) entry.fx = prev.fx; // 未显式给 fx 时保留旧值，特效会话级值
     if (!entry.owner) entry.owner = prev?.owner || ownerId; // 归属只在新建时定：已有会话被别人续聊/改设置不转移归属
     if (!entry.site && prev?.site) entry.site = prev.site; // 站点归属保持原值
     else if (!entry.site && !prev) entry.site = siteId; // 新建会话固定归属当前站点（RM/IPM 不同域不串场）
@@ -4288,7 +4383,6 @@ ${assetScripts}
       bgSess.delete(activeSessionId);
       restorePending(activeSessionId);
       saveBg();
-      setSessFx(entry.fx ?? "");
       const interrupted = !!sess.interrupted;
       if (interrupted) {
         sess.interrupted = false;
@@ -4318,7 +4412,7 @@ ${assetScripts}
     }
     try {
       const d = await api(
-        `/task/${entry.taskId}/history?sessionId=${encodeURIComponent(entry.sessionId)}&tab=${encodeURIComponent(tabKey)}`,
+        `/task/${entry.taskId}/history?sessionId=${encodeURIComponent(entry.sessionId)}&tab=${encodeURIComponent(tabKey)}&aiLevel=${encodeURIComponent(cfg0.aiLevel || "")}`,
         { relayMode: entryMode },
       );
       const rebound = entry.taskId !== d.taskId; // relay 重启后重挂，taskId 可能变化，需回写列表
@@ -4329,7 +4423,6 @@ ${assetScripts}
       bgSess.delete(activeSessionId); // 切回的会话由面板直接跟随，不再按后台会话跟踪
       restorePending(activeSessionId);
       saveBg();
-      setSessFx(entry.fx ?? ""); // 特效随会话切换
       sessionStorage.setItem("dshAiTask", String(d.taskId));
       chatMode = true; // 历史会话一律会话模式：可继续输入
       const running = d.status === "running"; // 重挂探测可能判定 DSH 回合仍在跑：按真实状态恢复，不熄火（与 taskGone 重挂口径一致）
@@ -4401,7 +4494,6 @@ ${assetScripts}
     resetTask();
     clearAttach(); // 清掉未发送的粘贴附件（blob 预览一并释放）
     activeSessionId = ""; // 新会话：会话级配置一并回落全局
-    setSessFx("");
     if (coreApi) for (const el of stepsEl.children) coreApi.unmountDshRd(el); // 卸载 DSH 渲染的 React root
     stepsEl.replaceChildren();
     resetNativeRenderState(); // 消息流清空同步重置 native 渲染登记（jsEls/todo 卡/命令横幅）
@@ -4555,11 +4647,6 @@ ${assetScripts}
             setDialogHook(r ? "on" : "off");
             if (!r) {
               finalizeTurnEnd(null, null); // 回合结束：操作条稳定落位（flush 时已带 mdEl/文件行登记，此处兜底无 flush 的拍）
-              try {
-                pc?.hideMask(); // 回合结束收起模拟光标与点击特效，页面交还用户
-              } catch {
-                /* 清理失败不影响收尾 */
-              }
               closeLeftoverPoppers(); // 顺手收掉回合残留下拉浮层（仅切换拍一次，不动用户手开的下拉）
             }
           }
@@ -4639,7 +4726,6 @@ ${assetScripts}
       sessionId,
       taskId,
       title: task.slice(0, 200),
-      fx: sessFx,
       ts: Date.now(),
       ws: cfg.workspace || "",
       adapterId,
@@ -4816,7 +4902,7 @@ ${assetScripts}
       try {
         emitLocalUser();
         const cfg = await readCfg().catch(() => ({}));
-        const settings = cfg.adapterSettings || {};
+        const settings = cfg.relaySettings || {};
         const adapter = await loadAdapter(sess.adapterId);
         const caps = adapter.capabilities || {};
         const aiLevel = adapterAiLevel(adapter, sess.aiLevel || cfg.aiLevel || "dsh");
@@ -5035,9 +5121,6 @@ ${assetScripts}
           setStatus(navigatedOut ? "页面跳转中…" : "已完成（可继续输入）");
           setRunning(false);
           setDialogHook("off");
-          try {
-            pc?.hideMask();
-          } catch {}
           closeLeftoverPoppers();
           if (!navigatedOut) flushNextPending(); // 待发送队列：回合结束自动补发下一条
         } else notifyBgEnd(navigatedOut ? "已跳转页面" : "已完成");
@@ -5059,9 +5142,6 @@ ${assetScripts}
             setRunning(false);
             setDialogHook("off");
             cancelRequested = false;
-            try {
-              pc?.hideMask();
-            } catch {}
             closeLeftoverPoppers();
             flushNextPending();
           } else notifyBgEnd("已停止");
@@ -5082,9 +5162,6 @@ ${assetScripts}
             setStatus(`出错：${msg}`);
             setRunning(false);
             setDialogHook("off");
-            try {
-              pc?.hideMask();
-            } catch {}
             closeLeftoverPoppers();
           } else notifyBgEnd(`出错：${msg}`);
         }
@@ -5105,8 +5182,9 @@ ${assetScripts}
       activeSessionId || loadSessionList().find((s) => s.taskId === taskId)?.sessionId || "";
     if (!sid) return;
     try {
+      const cfgNow = await readCfg().catch(() => ({}));
       const d = await api(
-        `/task/${taskId}/history?sessionId=${encodeURIComponent(sid)}&tab=${encodeURIComponent(tabKey)}`,
+        `/task/${taskId}/history?sessionId=${encodeURIComponent(sid)}&tab=${encodeURIComponent(tabKey)}&aiLevel=${encodeURIComponent(cfgNow.aiLevel || "")}`,
       );
       if (taskId !== activeTaskId) return; // 等待期间用户已切到别的会话：不抢
       activeTaskId = d.taskId;
@@ -5272,7 +5350,7 @@ ${assetScripts}
       const submit = (tid) =>
         api(`/task/${tid}/message`, {
           method: "POST",
-          body: JSON.stringify({ text: task + att, tabKey }),
+          body: JSON.stringify({ text: task + att, tabKey, aiLevel: cfgNow.aiLevel || "dsh" }),
           relayMode: modeId,
         });
       try {
@@ -5320,7 +5398,7 @@ ${assetScripts}
         }
         try {
           const d = await api(
-            `/task/${activeTaskId}/history?sessionId=${encodeURIComponent(activeSessionId)}&tab=${encodeURIComponent(tabKey)}`,
+            `/task/${activeTaskId}/history?sessionId=${encodeURIComponent(activeSessionId)}&tab=${encodeURIComponent(tabKey)}&aiLevel=${encodeURIComponent(cfgNow.aiLevel || "")}`,
             { relayMode: modeId },
           );
           activeTaskId = d.taskId; // 重挂得到新 taskId，回写绑定
@@ -5379,7 +5457,7 @@ ${assetScripts}
       activeTaskId = d.taskId;
       activeSessionId = d.sessionId;
       sessionStorage.setItem("dshAiTask", String(d.taskId));
-      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), fx: sessFx, ts: Date.now(), ws: ws || "", adapterId: adapterId || "native" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）；adapterId=会话归属模式
+      saveSessionEntry({ sessionId: d.sessionId, taskId: d.taskId, title: task.slice(0, 200), ts: Date.now(), ws: ws || "", adapterId: adapterId || "native" }); // 存 200 字符，列表行只显示前 10、悬停提示全文；ws=创建时工作区（会话列表按它做空间隔离）；adapterId=会话归属模式
       cancelRequested = false;
       lastLocalSubmitAt = Date.now(); // 回显回声豁免窗口起点（见声明处注释）
       setRunning(true);
@@ -5807,6 +5885,9 @@ ${assetScripts}
     }
     sessboxEl.classList.remove("show"); // 与会话抽屉互斥（同一停靠位）
     const cfg = await readCfg();
+    const lk = cfg.lockedFields || {}; // 前端 JS 配置了哪项，该项只读（按字段锁定）
+    const ro = (k) => (lk[k] ? " readonly" : "");
+    const dis = (k) => (lk[k] ? " disabled" : "");
     const esc = (s) =>
       String(s ?? "")
         .replace(/&/g, "&amp;")
@@ -5817,19 +5898,17 @@ ${assetScripts}
       ...adapterManifest.map((a) => `<option value="${esc(a.id)}">${esc(a.label)}</option>`),
     ].join("");
     const scopeOptionsHtml = `<option value="dshonly">L0：纯 DSH（页面只读）</option><option value="none">L1：仅问答（页面只读）</option><option value="page">L2：本页面读写（禁导航）</option><option value="site">L3：站内浏览（同域含子域可导航）</option><option value="dsh">L4：页面+DSH 工具（默认）</option>${isExt ? '<option value="all">L5：DSH 全量+浏览器全量</option>' : ""}`;
-    const nativeOnlyHtml = `<label class="s-native-only">Relay 地址</label><input class="s-url s-native-only" value="${esc(cfg.baseURL)}">
-      <label class="s-native-only">Relay Token</label><input class="s-token s-native-only" value="${esc(cfg.apiKey)}">
-      <label class="s-native-only">工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws s-native-only" value="${esc(cfg.workspaceRaw || cfg.workspace)}" placeholder="/绝对路径/到/工作区">`;
+    const nativeOnlyHtml = `<label class="s-native-only">Relay 地址</label><input class="s-url s-native-only"${ro("baseURL")} value="${esc(cfg.baseURL)}">
+      <label class="s-native-only">Relay Token</label><input class="s-token s-native-only"${ro("token")} value="${esc(cfg.apiKey)}">
+      <label class="s-native-only">工作区（DSH 会话按此目录归组，留空不分组）</label><input class="s-ws s-native-only"${ro("workspace")} value="${esc(cfg.workspaceRaw || cfg.workspace)}" placeholder="/绝对路径/到/工作区">`;
     setboxEl.querySelector(".slist").innerHTML = `
       <div class="diag">当前站点：${esc(siteId || "未知")}（保存仅对当前站点生效，优先于全局默认）</div>
-      <label>relay模式（切换只影响新会话，不中断当前会话）</label><select class="s-adapter">${adapterOpts}</select>
+      <label>relay模式（切换只影响新会话，不中断当前会话）</label><select class="s-adapter"${dis("adapterId")}>${adapterOpts}</select>
       <div class="s-adapter-fields"></div>
       ${nativeOnlyHtml}
       <label>智能等级</label>
-      <select class="s-scope">${scopeOptionsHtml}</select>
+      <select class="s-scope"${dis("aiLevel")}>${scopeOptionsHtml}</select>
       <label>自定义指令（站点级，留空回落全局默认）</label><textarea class="s-custom" placeholder="例如：填写日期一律用今天往前推一天的日期">${esc(cfg.customPrompt)}</textarea>
-      <label>特效（会话级，随会话保存切换；未设置时回落页面全局）</label>
-      <select class="s-fx"><option value="">未设置（回落全局）</option><option value="1">开（模拟光标 + 操作特效）</option><option value="0">关（静默执行）</option></select>
       ${
         `<div class="row2"><button class="save">保存</button><button class="clear">${isExt ? "清除当前站点覆盖" : "清除本机覆盖"}</button></div>`
       }
@@ -5847,7 +5926,7 @@ ${assetScripts}
     if (scopeInitEl) scopeInitEl.value = cfg.aiLevel;
     const adapterSel = setboxEl.querySelector(".s-adapter");
     const adapterFieldsEl = setboxEl.querySelector(".s-adapter-fields");
-    let adapterFieldSettings = { ...(cfg.adapterSettings || {}) };
+    let adapterFieldSettings = { ...(cfg.relaySettings || {}) };
     // 适配器会话档位下拉：只保留该适配器能力支持的档位，不支持的档位静默钳制
     const applyScopeOptions = (adapter) => {
       const scopeEl = setboxEl.querySelector(".s-scope");
@@ -5899,7 +5978,8 @@ ${assetScripts}
         .map((f) => {
           const val = adapterFieldSettings[f.key] ?? f.defaultValue ?? "";
           const type = f.type === "password" ? "password" : "text";
-          return `<label>${esc(f.label || f.key)}</label><input class="s-adapter-field" data-key="${esc(f.key)}" type="${type}" value="${esc(val)}" placeholder="${esc(f.placeholder || "")}">`;
+          const roField = lk.relaySettings?.[f.key] ? " readonly" : "";
+          return `<label>${esc(f.label || f.key)}</label><input class="s-adapter-field" data-key="${esc(f.key)}" type="${type}"${roField} value="${esc(val)}" placeholder="${esc(f.placeholder || "")}">`;
         })
         .join("");
     }
@@ -5912,37 +5992,32 @@ ${assetScripts}
       void renderAdapterFields(adapterSel.value);
     });
     void renderAdapterFields(cfg.adapterId);
-    const fxEl = setboxEl.querySelector(".s-fx");
-    if (fxEl) fxEl.value = sessFx;
-    // 会话级特效：输入即存（change 触发），随会话保存切换；页面版同样可编辑
-    fxEl.addEventListener("change", (e) => {
-      setSessFx(e.target.value);
-      setStatus(e.target.value === "" ? "特效回落页面全局配置" : "本会话特效已更新");
-    });
     setboxEl.style.width = panel.getBoundingClientRect().width + "px"; // 宽度对齐面板（同会话抽屉）
     setboxEl.classList.add("show"); // 右侧抽屉滑入
     // 保存即写配置覆盖（扩展=chrome.storage / 页面=localStorage，readCfg 每次请求现读，下个任务即生效）；留空 = 移除该项覆盖
     setboxEl.querySelector(".save").addEventListener("click", async () => {
       const v = (sel) => (setboxEl.querySelector(sel)?.value || "").trim();
-      const adapterId = adapterSel.value || "native";
-      const adapterSettings = { ...adapterFieldSettings };
-      for (const inp of adapterFieldsEl.querySelectorAll(".s-adapter-field")) {
-        adapterSettings[inp.dataset.key] = inp.value;
+      const customPrompt = v(".s-custom");
+      // 前端 JS 已配置的项只读：不提交覆盖，保持配置值
+      const save = { customPrompt };
+      if (!lk.baseURL) save.baseURL = v(".s-url");
+      if (!lk.token) save.token = v(".s-token");
+      if (!lk.workspace) save.workspace = v(".s-ws");
+      if (!lk.aiLevel) save.aiLevel = v(".s-scope");
+      if (!lk.adapterId) save.adapterId = adapterSel.value || "native";
+      const fieldInputs = [...adapterFieldsEl.querySelectorAll(".s-adapter-field")];
+      const unlockedInputs = fieldInputs.filter((inp) => !lk.relaySettings?.[inp.dataset.key]);
+      if (!lk.adapterId || unlockedInputs.length) {
+        const relaySettings = { ...adapterFieldSettings };
+        for (const inp of unlockedInputs) relaySettings[inp.dataset.key] = inp.value;
+        save.relaySettings = relaySettings;
       }
-      await cfgSave({
-        baseURL: v(".s-url"),
-        token: v(".s-token"),
-        workspace: v(".s-ws"),
-        aiLevel: v(".s-scope"), // 特效已会话级，不进全局覆盖
-        customPrompt: v(".s-custom"),
-        adapterId,
-        adapterSettings,
-      });
-      currentAdapterId = adapterId;
+      await cfgSave(save);
+      if (!lk.adapterId) currentAdapterId = save.adapterId;
       setboxEl.classList.remove("show");
       setStatus("已保存");
     });
-    // 清除当前站点本机覆盖，回落全局默认 / zip 注入值 / mountPanel(init) / 默认值
+    // 清除当前站点本机覆盖，回落前端 JS 配置 / 默认值
     setboxEl.querySelector(".clear:not(.open-global)").addEventListener("click", async () => {
       await cfgClear();
       setboxEl.classList.remove("show");
@@ -6165,7 +6240,6 @@ ${assetScripts}
         bgSess.delete(sess.sessionId);
         restorePending(sess.sessionId);
         saveBg();
-        setSessFx(adEntry.fx ?? "");
         const interrupted = !!sess.interrupted;
         if (interrupted) {
           sess.interrupted = false;

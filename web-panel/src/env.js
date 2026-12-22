@@ -21,10 +21,9 @@ const EXT_GLOBAL_KEYS = [
   "tokenOverride",
   "customPrompt",
   "aiLevel",
-  "showFx",
   "workspace",
   "adapterId",
-  "adapterSettings",
+  "relaySettings",
 ];
 const normAdapterSettings = (v) =>
   v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -34,10 +33,9 @@ function normOverrides(o) {
     token: String(o.tokenOverride ?? "").trim(),
     customPrompt: o.customPrompt || "",
     aiLevel: o.aiLevel || "",
-    showFx: o.showFx === true,
     workspace: o.workspace || "",
     adapterId: String(o.adapterId ?? "").trim(),
-    adapterSettings: normAdapterSettings(o.adapterSettings),
+    relaySettings: normAdapterSettings(o.relaySettings),
   };
 }
 function pageOverrides() {
@@ -64,27 +62,44 @@ export async function cfgOverrides() {
       token: s.token || g.token,
       customPrompt: s.customPrompt || g.customPrompt,
       aiLevel: s.aiLevel || g.aiLevel,
-      showFx: hasSite("showFx") ? siteRaw.showFx === true : g.showFx,
       workspace: s.workspace || g.workspace,
       adapterId: s.adapterId || g.adapterId,
-      adapterSettings: hasSite("adapterSettings") ? s.adapterSettings : g.adapterSettings,
+      relaySettings: hasSite("relaySettings") ? s.relaySettings : g.relaySettings,
     };
   }
   return pageOverrides();
 }
 
 // 配置覆盖写入（设置弹层保存）：扩展写当前站点 key（留空删除该字段回落全局默认）；页面版写 localStorage 本机覆盖
-export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, workspace, adapterId, adapterSettings }) {
+// 仅提交传入的字段（未传入/undefined 的字段保持原覆盖不动，用于前端 JS 已配置的只读项）
+export async function cfgSave({
+  baseURL,
+  token,
+  aiLevel,
+  customPrompt,
+  workspace,
+  adapterId,
+  relaySettings,
+}) {
   if (!isExt) {
-    const put = {};
-    if (baseURL) put.baseURLOverride = baseURL;
-    if (token) put.tokenOverride = token;
-    if (aiLevel) put.aiLevel = aiLevel;
-    if (customPrompt) put.customPrompt = customPrompt;
-    if (showFx !== undefined) put.showFx = showFx === true;
-    if (workspace) put.workspace = workspace;
-    if (adapterId) put.adapterId = adapterId;
-    if (adapterSettings !== undefined) put.adapterSettings = normAdapterSettings(adapterSettings);
+    let put = {};
+    try {
+      put = JSON.parse(localStorage.getItem(PAGE_CFG_KEY) || "{}") || {};
+    } catch {
+      put = {};
+    }
+    if (!put || typeof put !== "object" || Array.isArray(put)) put = {};
+    const setStr = (k, v) => {
+      if (v) put[k] = v;
+      else delete put[k];
+    };
+    if (baseURL !== undefined) setStr("baseURLOverride", baseURL);
+    if (token !== undefined) setStr("tokenOverride", token);
+    if (aiLevel !== undefined) setStr("aiLevel", aiLevel);
+    if (customPrompt !== undefined) setStr("customPrompt", customPrompt);
+    if (workspace !== undefined) setStr("workspace", workspace);
+    if (adapterId !== undefined) setStr("adapterId", adapterId);
+    if (relaySettings !== undefined) put.relaySettings = normAdapterSettings(relaySettings);
     try {
       localStorage.setItem(PAGE_CFG_KEY, JSON.stringify(put));
     } catch {
@@ -100,10 +115,9 @@ export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, w
     if (token) put.tokenOverride = token;
     if (aiLevel) put.aiLevel = aiLevel;
     if (customPrompt) put.customPrompt = customPrompt;
-    if (showFx !== undefined) put.showFx = showFx === true;
     if (workspace) put.workspace = workspace;
     if (adapterId) put.adapterId = adapterId;
-    if (adapterSettings !== undefined) put.adapterSettings = normAdapterSettings(adapterSettings);
+    if (relaySettings !== undefined) put.relaySettings = normAdapterSettings(relaySettings);
     await chrome.storage.local.set(put);
     return;
   }
@@ -114,14 +128,13 @@ export async function cfgSave({ baseURL, token, aiLevel, customPrompt, showFx, w
     if (v) next[k] = v;
     else delete next[k]; // 留空 = 移除该站点覆盖，回落全局默认/注入值
   };
-  setStr("baseURLOverride", baseURL);
-  setStr("tokenOverride", token);
-  setStr("aiLevel", aiLevel);
-  setStr("customPrompt", customPrompt);
-  if (showFx !== undefined) next.showFx = showFx === true;
-  setStr("workspace", workspace);
-  setStr("adapterId", adapterId);
-  if (adapterSettings !== undefined) next.adapterSettings = normAdapterSettings(adapterSettings);
+  if (baseURL !== undefined) setStr("baseURLOverride", baseURL);
+  if (token !== undefined) setStr("tokenOverride", token);
+  if (aiLevel !== undefined) setStr("aiLevel", aiLevel);
+  if (customPrompt !== undefined) setStr("customPrompt", customPrompt);
+  if (workspace !== undefined) setStr("workspace", workspace);
+  if (adapterId !== undefined) setStr("adapterId", adapterId);
+  if (relaySettings !== undefined) next.relaySettings = normAdapterSettings(relaySettings);
   await chrome.storage.local.set({ [siteKey]: next });
 }
 

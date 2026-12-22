@@ -8,3 +8,4 @@ plugins/native/
 .trae/
 dist/
 tests/
+docs/internal/

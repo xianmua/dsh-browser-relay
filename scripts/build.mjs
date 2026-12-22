@@ -84,7 +84,8 @@ await build({
   outfile: join(ROOT,'extension/content/loader.js'),
 })
 
-// 插件适配器：扫描 plugins/<插件目录>/manifest.js，逐个打包成独立 ESM 产物 → panel/plugins/<插件目录>/
+// 插件与适配器：每个插件目录统一用 config.js 登记配置（一个配置一个 id，entry 指定实现文件）
+// 扫描 plugins/*/config.js，按 entry 打包成独立 ESM 产物 → panel/plugins/<目录>/，并生成 panel/plugins/manifest.json
 // 页面版面板运行时按脚本所在目录拉取 plugins/manifest.json 并按需动态 import
 const pluginsSrcRoot = join(ROOT,'plugins')
 const pluginsOutRoot = join(ROOT,'panel/plugins')
@@ -94,40 +95,47 @@ const pluginManifest = []
 const pluginDirs = readdirSync(pluginsSrcRoot, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .map((d) => d.name)
-  .filter((name) => existsSync(join(pluginsSrcRoot, name, 'manifest.js')))
+  .filter((name) => existsSync(join(pluginsSrcRoot, name, 'config.js')))
   .sort()
 for (const dir of pluginDirs) {
   const srcDir = join(pluginsSrcRoot, dir)
   const outDir = join(pluginsOutRoot, dir)
-  const { default: adapterManifest } = await import(pathToFileURL(join(srcDir, 'manifest.js')).href)
-  if (!Array.isArray(adapterManifest)) throw new Error(`plugins/${dir}/manifest.js 必须默认导出数组`)
+  const cfgPath = join(srcDir, 'config.js')
+  if (dir === 'native') {
+    // 原生模式配置：plugins/native/config.js → panel/plugins/native/config.js
+    // 面板启动时按固定路径动态加载，作为原生模式配置（不进下拉清单）
+    mkdirSync(outDir, { recursive: true })
+    copyFileSync(cfgPath, join(outDir, 'config.js'))
+    console.log('原生配置文件 → panel/plugins/native/config.js')
+    continue
+  }
+  const mod = await import(pathToFileURL(cfgPath).href)
+  const cfgList = Array.isArray(mod?.default) ? mod.default : [mod?.default]
+  if (!cfgList.length || cfgList.some((c) => !c || typeof c !== 'object')) {
+    throw new Error(`plugins/${dir}/config.js 必须默认导出配置对象或配置对象数组`)
+  }
   mkdirSync(outDir, { recursive: true })
-  for (const a of adapterManifest) {
-    if (!a?.id || !a?.file) throw new Error(`插件清单项非法（plugins/${dir}）：${JSON.stringify(a)}`)
+  for (const a of cfgList) {
+    const id = String(a.id ?? '').trim()
+    const entry = String(a.entry ?? '').trim()
+    if (!id) throw new Error(`插件配置缺少 id（plugins/${dir}/config.js）`)
+    if (!entry) throw new Error(`插件配置缺少 entry（plugins/${dir}/config.js，id=${id}）`)
+    if (!existsSync(join(srcDir, entry))) throw new Error(`插件实现文件不存在：plugins/${dir}/${entry}`)
     pluginManifest.push({
-      id: a.id,
-      label: a.label || a.id,
-      file: `${dir}/${a.file}`,
+      id,
+      label: a.label || id,
+      file: `${dir}/${entry}`,
       ...(a.relayProxy ? { relayProxy: true } : {}),
     })
     await build({
       ...common,
-      entryPoints: [join(srcDir, a.file)],
+      entryPoints: [join(srcDir, entry)],
       format: 'esm',
-      outfile: join(outDir, a.file),
+      outfile: join(outDir, entry),
     })
   }
 }
 writeFileSync(join(pluginsOutRoot, 'manifest.json'), JSON.stringify(pluginManifest, null, 2) + '\n')
-
-// 原生模式配置文件（可选）：plugins/native/config.js → panel/plugins/native/config.js
-// 面板启动时按固定路径动态加载，存在即作为原生模式默认配置（不进下拉清单）
-const nativeCfgSrc = join(pluginsSrcRoot, 'native', 'config.js')
-if (existsSync(nativeCfgSrc)) {
-  mkdirSync(join(pluginsOutRoot, 'native'), { recursive: true })
-  copyFileSync(nativeCfgSrc, join(pluginsOutRoot, 'native', 'config.js'))
-  console.log('原生配置文件 → panel/plugins/native/config.js')
-}
 
 // 扩展 manifest 版本号自动跟随 package.json（此前 0.7.36~0.7.55 均漏升，Chrome 扩展页一直显示 0.7.35）
 const manifestPath = join(ROOT,'extension/manifest.json')

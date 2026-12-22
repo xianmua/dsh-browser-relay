@@ -121,15 +121,16 @@
 
 <section>
   <div class="wrap">
-    <h2>五档智能等级</h2>
-    <p class="desc">档位在执行层硬拦截，越权工具调用直接拒绝；L4 才有模拟光标与点击特效，其余档位静默执行、人机可同时操作页面。</p>
+    <h2>六档智能等级</h2>
+    <p class="desc">档位在执行层硬拦截，越权工具调用直接拒绝；所有档位均可读取当前页面内容与会话上下文，区别只在可执行的操作范围。</p>
     <table>
       <tr><th>档位</th><th>名称</th><th>行为边界</th></tr>
-      <tr><td class="lv">L1</td><td>仅问答</td><td>不触碰页面，纯问答；<small>适合知识类问题，响应最快</small></td></tr>
-      <tr><td class="lv">L2</td><td>当前页面只读</td><td>只读查看页面内容，禁止任何修改；<small>适合「这个页面讲了什么」</small></td></tr>
-      <tr><td class="lv">L3</td><td>页面操作 · 静默</td><td>开放页面操作工具，静默执行（默认推荐）</td></tr>
-      <tr><td class="lv">L4</td><td>AI 操作演示</td><td>在 L3 基础上叠加模拟光标与点击特效，直观看到 AI 在做什么</td></tr>
-      <tr><td class="lv">L5</td><td>DSH 全量放开</td><td>开放 DSH 其他插件工具，能力上限最高</td></tr>
+      <tr><td class="lv">L0</td><td>纯 DSH（页面只读）</td><td>可读取页面内容与上下文，禁止页面操作；保留 DSH 全量工具</td></tr>
+      <tr><td class="lv">L1</td><td>仅问答（页面只读）</td><td>可读取页面内容与上下文并用文字作答/提问，禁止页面操作与 DSH 其他工具；<small>适合知识类问题</small></td></tr>
+      <tr><td class="lv">L2</td><td>本页面读写（禁导航）</td><td>可读写当前页面，禁止导航离开当前页（含新窗口 / iframe）</td></tr>
+      <tr><td class="lv">L3</td><td>站内浏览（同域含子域可导航）</td><td>在 L2 基础上开放同域导航，不开放 DSH 其他工具</td></tr>
+      <tr><td class="lv">L4</td><td>页面 + DSH 工具（默认）</td><td>在 L3 基础上开放 DSH 其他插件工具</td></tr>
+      <tr><td class="lv">L5</td><td>DSH 全量 + 浏览器全量</td><td>开放 DSH 全量工具与不限域导航（仅扩展版）</td></tr>
     </table>
   </div>
 </section>

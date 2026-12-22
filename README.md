@@ -45,8 +45,9 @@ dsh web
         data-ai-level="L4"></script>
 ```
 
-- 属性优先级：设置面板本机覆盖 > `data-*` 注入 > 默认值；`data-workspace` 可省（留空则会话不分组）；`data-ai-level` 可省（智能等级 L0-L5 或 dshonly/none/page/site/dsh/all，默认 L4）
-- 智能等级不锁死：`data-ai-level` 仅作接入默认值，用户可在面板设置中自行选择 L0-L4（页面版不含 L5，仅扩展版提供）；改动即时保存本机覆盖，下个任务起生效
+- 属性配置即锁定：`data-token`、`data-base-url`、`data-workspace`、`data-ai-level`、`data-relay-mode`（relay模式）或 `plugins/native/config.js` 里配置了哪一项，面板设置中对应项即只读且以配置值为准；未配置的项仍可由用户在面板中修改（下个任务起生效）
+- `data-workspace` 可省（留空则会话不分组）；`data-ai-level` 可省（智能等级 L0-L5 或 dshonly/none/page/site/dsh/all，默认 L4）；页面版不含 L5，仅扩展版提供
+- 不再提供 `editable` / `data-editable` 开关：锁定粒度由「配置了哪些项」自动决定
 - `data-workspace` 支持传 JSON「路由 → 工作空间」映射，业务系统多模块各挂各的工作空间（发起任务那一刻按当前路由命中，SPA 路由切换后下次发送自动取新路由）：
 
 ```html
@@ -173,8 +174,8 @@ netsh advfirewall firewall add rule name="dsh-browser-relay" dir=in action=allow
 - `9916` 端口有鉴权口令门禁（每机自动生成，仅存本机 `~/.dsh/browser-relay-token`），防止本机其他网页冒用；向导页不含 CORS 头，外部网页读不到口令
 - 口令随扩展 zip 一起写入扩展目录——zip 与解压目录都只在本机使用，不要分发给他人（对方机器口令不匹配，本来也用不了）
 - 扩展设置页可改「Relay 地址」「Relay Token」「工作区」「智能等级」（均留空/默认用注入值；连远程机器且口令不一致时在设置页填远程口令即可），新 key 隔离防旧版残留
-- 智能等级六档：L0 纯 DSH（禁页面交互不读页面，全量 DSH 能力）/ L1 仅问答（不触碰页面）/ L2 本页面读写（禁导航）/ L3 站内浏览（同域含子域可导航）/ L4 页面+DSH 工具（默认）/ L5 DSH 全量+浏览器全量（导航不限域）；档位在执行层硬拦截，越权工具调用直接拒绝
-- 「模拟光标与操作特效」为独立开关（默认关闭），开启且档位≠L1 时生效，与智能等级解绑
+- 智能等级六档：L0 纯 DSH（页面只读：可读页面内容与上下文，禁止页面操作，全量 DSH 能力）/ L1 仅问答（页面只读：可读页面内容与上下文作答，禁止页面操作与 DSH 其他工具）/ L2 本页面读写（禁导航）/ L3 站内浏览（同域含子域可导航）/ L4 页面+DSH 工具（默认）/ L5 DSH 全量+浏览器全量（导航不限域）；所有档位均可读取页面内容与会话上下文；档位在执行层硬拦截，越权工具调用直接拒绝
+- 配置锁定：`plugins/native/config.js`、`data-*`/`mountPanel(init)` 或扩展 `config.js` 中配置了哪一项，面板中对应的「relay模式 / Relay 地址 / Relay Token / 工作区 / 智能等级」即只读且以配置值为准；未配置的项可编辑
 
 ## 版本变更记录
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-relay",
-  "version": "0.13.2",
+  "version": "0.19.3",
   "description": "DSH 与浏览器之间的通信桥：扩展任务经此在 DSH 创建会话执行，页面操作经 browser_* 工具桥接回扩展",
   "license": "MIT",
   "type": "module",
@@ -24,13 +24,15 @@
   },
   "files": [
     "lib/",
-    "panel/",
+    "panel/dsh-assistant.min.js",
+    "panel/dsh-md-core.js",
     "core/",
     "extension/",
     "cordis.bundle.yml",
     "README.md",
     "LICENSE",
     "docs/",
+    "!docs/internal/",
     "index.html"
   ],
   "scripts": {
