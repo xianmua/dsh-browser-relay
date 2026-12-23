@@ -5515,8 +5515,6 @@ ${assetScripts}
     else delete qboxEl.dataset.src; // 任务卡覆盖孤儿卡时清标记，hide 守卫按来源放行
     const picks = q.questions.map(() => new Set()); // 每问已选项
     const inputs = [];
-    const customLabels = []; // 每问的「文字描述」类选项标签：选中即显示输入框，提交值走 custom 答案
-    const CUSTOM_RE = /文字描述|自定义|其他/;
     const el = (tag, cls, text) => {
       const n = document.createElement(tag);
       n.className = cls;
@@ -5530,7 +5528,6 @@ ${assetScripts}
       el("div", "qt", item.question);
       if (item.options?.length) {
         for (const label of item.options) {
-          if (!customLabels[i] && CUSTOM_RE.test(label)) customLabels[i] = label;
           const b = el("button", "qopt", label);
           b.addEventListener("click", () => {
             if (item.multiSelect)
@@ -5538,20 +5535,25 @@ ${assetScripts}
             else {
               picks[i].clear();
               picks[i].add(label);
+              if (inputs[i]) inputs[i].value = ""; // 单选：选项与自定义输入互斥
             }
             refreshHighlight();
           });
         }
-        if (customLabels[i]) {
-          // 「其他主题（文字描述）」类选项：选中后展开输入框，提交时作为该问 custom 答案
-          inputs[i] = el("input", "qin");
-          inputs[i].placeholder = "请输入文字描述";
-          inputs[i].style.display = "none";
-        }
+        // 对齐 DSH 原生提问卡「输入你的答案」行：有选项时也常驻自由输入框，提交值走该问 custom 答案
+        inputs[i] = el("input", "qin");
+        inputs[i].placeholder = "输入你的答案";
       } else {
         inputs[i] = el("input", "qin");
         inputs[i].placeholder = "自定义回答";
       }
+      inputs[i].addEventListener("input", () => {
+        // 单选：填写自定义答案即清空已选项（与选项互斥）；多选允许选项与输入并存
+        if (!item.multiSelect && inputs[i].value.trim() && picks[i].size) {
+          picks[i].clear();
+          refreshHighlight();
+        }
+      });
     });
     const submitAnswer = async (answers, btn) => {
       btn.disabled = true;
@@ -5578,11 +5580,15 @@ ${assetScripts}
     skip.textContent = "跳过";
     qrow.append(skip);
     sub.addEventListener("click", async () => {
-      const answers = q.questions.map((item, i) => ({
-        id: item.id,
-        selected: [...picks[i]],
-        ...(inputs[i]?.value.trim() ? { custom: inputs[i].value.trim() } : {}),
-      }));
+      const answers = q.questions.map((item, i) => {
+        const custom = inputs[i]?.value.trim() || "";
+        return {
+          id: item.id,
+          // 单选：选项与自定义输入互斥，有 custom 时不再带 selected
+          selected: !item.multiSelect && custom ? [] : [...picks[i]],
+          ...(custom ? { custom } : {}),
+        };
+      });
       const bad = answers.findIndex((a) => !a.selected.length && !a.custom);
       if (bad >= 0) {
         setStatus(`第 ${bad + 1} 问尚未作答`);
@@ -5602,13 +5608,12 @@ ${assetScripts}
     qboxEl.hidden = false;
     setStatus("等待回答");
     function refreshHighlight() {
-      // 按渲染顺序重刷所有选项按钮高亮（与 picks 对齐）；「文字描述」类选项选中时联动展开输入框
+      // 按渲染顺序重刷所有选项按钮高亮（与 picks 对齐）
       const btns = [...qboxEl.querySelectorAll(".qopt")];
       let bi = 0;
       q.questions.forEach((item, i) => {
         if (!item.options?.length) return;
         for (const label of item.options) btns[bi++]?.classList.toggle("on", picks[i].has(label));
-        if (customLabels[i] && inputs[i]) inputs[i].style.display = picks[i].has(customLabels[i]) ? "" : "none";
       });
     }
   }
